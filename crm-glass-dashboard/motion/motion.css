@@ -1,0 +1,139 @@
+/* =====================================================================
+   Glass Motion kit v1 — motion.css
+   Drop-in motion layer for dashboards. Pair with motion.js.
+   Everything is driven by data attributes; all timing lives in tokens.
+   ===================================================================== */
+:root{
+  /* timing */
+  --m-speed:1;                                   /* 2 = twice as slow (motion.js reads it too) */
+  --m-d1:calc(220ms * var(--m-speed));           /* exits, hovers, small things */
+  --m-d2:calc(560ms * var(--m-speed));           /* card entrances */
+  --m-d3:calc(900ms * var(--m-speed));           /* charts: bars, rings, lines */
+  --m-stagger:calc(45ms * var(--m-speed));       /* gap between cards in a cascade */
+  --m-content-delay:calc(160ms * var(--m-speed));/* plate first, content after */
+  --m-bar-stagger:calc(38ms * var(--m-speed));   /* gap between bars */
+  /* curves */
+  --m-ease:cubic-bezier(.16,1,.3,1);             /* expo out: soft landing */
+  --m-ease-in:cubic-bezier(.5,0,.75,0);
+  --m-spring:cubic-bezier(.34,1.42,.64,1);       /* small overshoot: pills, bars, pops */
+  /* distances */
+  --m-rise:14px;          /* how far cards travel up on entry */
+  --m-blur:14px;          /* how blurred cards start */
+  --m-scale:.965;         /* how small plates start */
+  --m-lift:-5px;          /* hover lift */
+  --m-lift-shadow:0 22px 40px -18px rgba(0,0,0,.55);
+}
+
+/* ---------- entrances ---------- */
+[data-m]{
+  transition-property:opacity,transform,filter;
+  transition-duration:var(--m-d2);
+  transition-timing-function:var(--m-ease);
+  transition-delay:calc(var(--i,0) * var(--m-stagger) + var(--m-delay,0ms));
+}
+[data-m]:not(.m-in){opacity:0}
+[data-m=rise]:not(.m-in){transform:translateY(var(--m-rise));filter:blur(var(--m-blur))}
+[data-m=pop]:not(.m-in){transform:scale(.92);filter:blur(var(--m-blur))}
+[data-m=left]:not(.m-in){transform:translateX(-18px);filter:blur(var(--m-blur))}
+[data-m=fade]:not(.m-in){filter:blur(6px)}
+/* plate: the glass panel lands first as a blurred blank plate, its content follows */
+[data-m=plate]:not(.m-in){transform:scale(var(--m-scale));filter:blur(18px)}
+[data-m=plate]>*{
+  transition:opacity var(--m-d2) var(--m-ease),transform var(--m-d2) var(--m-ease),filter var(--m-d2) var(--m-ease);
+  transition-delay:calc(var(--i,0) * var(--m-stagger) + var(--m-delay,0ms) + var(--m-content-delay));
+}
+[data-m=plate]:not(.m-in)>*{opacity:0;transform:translateY(6px);filter:blur(8px)}
+
+/* exit: everything inside a .m-out root blurs away together, no stagger */
+.m-out [data-m],.m-out[data-m]{
+  opacity:0 !important;transform:scale(.985) !important;filter:blur(10px) !important;
+  transition-duration:var(--m-d1) !important;transition-delay:0ms !important;transition-timing-function:var(--m-ease-in) !important;
+}
+
+/* reset: motion.js sets this for one frame so replays start clean */
+.m-reset :is([data-m],[data-m]>*,[data-m-bars]>*,[data-m-draw],[data-m-ring],[data-m-wipe],[data-m-dot]),.m-reset[data-m],.m-reset[data-m]>*{transition:none !important}
+
+/* ---------- charts (motion.js adds .m-go at the right moment) ---------- */
+[data-m-bars]>*{transform-origin:50% 100%;transform:scaleY(0);transition:transform var(--m-d3) var(--m-spring);transition-delay:calc(var(--j,0) * var(--m-bar-stagger))}
+[data-m-bars=x]>*{transform-origin:0 50%;transform:scaleX(0)}
+[data-m-bars].m-go>*{transform:none}
+[data-m-draw]{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset calc(var(--m-d3) * 1.4) var(--m-ease)}
+[data-m-draw].m-go{stroke-dashoffset:0}
+[data-m-ring]{stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset calc(var(--m-d3) * 1.25) var(--m-ease)}
+[data-m-ring].m-go{stroke-dashoffset:calc(100 - var(--p,0))}
+[data-m-wipe]{clip-path:inset(0 100% 0 0);transition:clip-path calc(var(--m-d3) * 1.4) var(--m-ease)}
+[data-m-wipe].m-go{clip-path:inset(0 0 0 0)}
+[data-m-dot]{opacity:0;transform:scale(0);transform-box:fill-box;transform-origin:center;transition:opacity var(--m-d1),transform var(--m-d2) var(--m-spring);transition-delay:calc(var(--m-d3) * 1.1)}
+[data-m-dot].m-go{opacity:1;transform:none}
+
+/* ---------- sliding pill indicator (motion.js: M.slider) ---------- */
+.m-slider{position:relative;isolation:isolate}
+.m-ind{position:absolute;z-index:-1;left:0;top:0;height:100%;border-radius:999px;pointer-events:none;
+  transition:transform var(--m-d2) var(--m-spring),width var(--m-d2) var(--m-spring),height var(--m-d2) var(--m-spring),opacity var(--m-d1)}
+
+/* ---------- hover and press ---------- */
+.m-lift{transition:translate var(--m-d1) var(--m-spring),box-shadow var(--m-d1) var(--m-ease)}
+.m-lift:hover{translate:0 var(--m-lift);box-shadow:var(--m-lift-shadow)}
+/* a card can both enter (data-m) and lift: keep both transitions, the lift has no delay */
+[data-m].m-lift{transition-property:opacity,transform,filter,translate,box-shadow;
+  transition-duration:var(--m-d2),var(--m-d2),var(--m-d2),var(--m-d1),var(--m-d1);
+  transition-timing-function:var(--m-ease),var(--m-ease),var(--m-ease),var(--m-spring),var(--m-ease);
+  transition-delay:calc(var(--i,0) * var(--m-stagger) + var(--m-delay,0ms)),calc(var(--i,0) * var(--m-stagger) + var(--m-delay,0ms)),calc(var(--i,0) * var(--m-stagger) + var(--m-delay,0ms)),0ms,0ms}
+.m-press{transition:scale var(--m-d1) var(--m-spring)}
+.m-press:active{scale:.96}
+/* glow that follows the pointer (motion.js sets --mx/--my) */
+.m-glow{position:relative;overflow:hidden}
+.m-glow::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity var(--m-d1);
+  background:radial-gradient(240px circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.16),transparent 60%)}
+.m-glow:hover::after{opacity:1}
+/* light sweep across glass on hover */
+.m-shine{position:relative;overflow:hidden}
+.m-shine::before{content:"";position:absolute;inset:-40% auto -40% -60%;width:40%;pointer-events:none;transform:skewX(-18deg) translateX(0);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent);opacity:0}
+.m-shine:hover::before{opacity:1;transform:skewX(-18deg) translateX(420%);transition:transform calc(var(--m-d3) * 1.1) var(--m-ease),opacity var(--m-d1)}
+
+/* ---------- tooltip: <button data-tip="Reports" data-tip-side="right"> ---------- */
+[data-tip]{position:relative}
+[data-tip]::after{content:attr(data-tip);position:absolute;left:calc(100% + 10px);top:50%;z-index:50;white-space:nowrap;pointer-events:none;
+  font-size:11.5px;font-weight:500;line-height:1;padding:7px 9px;border-radius:8px;color:#fff;background:rgba(20,16,14,.86);
+  box-shadow:0 8px 20px -8px rgba(0,0,0,.6);opacity:0;transform:translate(-6px,-50%) scale(.92);filter:blur(4px);
+  transition:opacity var(--m-d1),transform var(--m-d1) var(--m-spring),filter var(--m-d1)}
+[data-tip-side=bottom]::after{left:50%;top:calc(100% + 8px);transform:translate(-50%,-4px) scale(.92)}
+[data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transform:translate(0,-50%) scale(1);filter:none;transition-delay:80ms}
+[data-tip-side=bottom]:hover::after,[data-tip-side=bottom]:focus-visible::after{transform:translate(-50%,0) scale(1)}
+
+/* ---------- content swap (motion.js: M.swap) ---------- */
+.m-swap{transition:opacity var(--m-d1) var(--m-ease),filter var(--m-d1) var(--m-ease),transform var(--m-d1) var(--m-ease)}
+.m-swap.m-swap-out{opacity:0;filter:blur(8px);transform:translateY(4px)}
+
+/* ---------- dialogs and toasts (motion.js: M.open / M.close / M.toast) ---------- */
+.m-scrim{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:16px;background:rgba(10,8,6,.35);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;visibility:hidden;transition:opacity var(--m-d2) var(--m-ease),visibility 0s linear var(--m-d2)}
+.m-scrim.m-open{opacity:1;visibility:visible;transition-delay:0s}
+.m-scrim>*{transform:translateY(18px) scale(.94);filter:blur(10px);opacity:0;transition:transform var(--m-d2) var(--m-spring),filter var(--m-d2) var(--m-ease),opacity var(--m-d1)}
+.m-scrim.m-open>*{transform:none;filter:none;opacity:1}
+.m-toasts{position:fixed;z-index:90;left:50%;bottom:24px;display:grid;gap:8px;justify-items:center;transform:translateX(-50%);pointer-events:none}
+.m-toast{padding:11px 16px;border-radius:14px;color:#fff;font-size:13px;background:rgba(28,22,18,.78);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,.14);box-shadow:0 16px 36px -14px rgba(0,0,0,.6);
+  animation:m-toast-in var(--m-d2) var(--m-spring) both}
+.m-toast.m-bye{animation:m-toast-out var(--m-d1) var(--m-ease-in) both}
+@keyframes m-toast-in{from{opacity:0;transform:translateY(16px) scale(.9);filter:blur(6px)}}
+@keyframes m-toast-out{to{opacity:0;transform:translateY(8px) scale(.96);filter:blur(4px)}}
+
+/* ---------- live dot (unread, online) ---------- */
+.m-ping{position:relative}
+.m-ping::after{content:"";position:absolute;inset:0;border-radius:inherit;background:inherit;animation:m-ping 2.2s var(--m-ease) infinite}
+@keyframes m-ping{to{transform:scale(2.6);opacity:0}}
+
+/* ---------- skeleton shimmer for loading plates ---------- */
+.m-skel{background:linear-gradient(100deg,rgba(255,255,255,.06) 30%,rgba(255,255,255,.16) 50%,rgba(255,255,255,.06) 70%) 0 0/300% 100%;animation:m-skel 1.4s linear infinite;border-radius:8px}
+@keyframes m-skel{to{background-position:-150% 0}}
+
+/* ---------- off switch: OS setting or <html data-motion="off"> ---------- */
+@media (prefers-reduced-motion:reduce){
+  [data-m],[data-m]>*,[data-m-bars]>*,[data-m-draw],[data-m-ring],[data-m-wipe],[data-m-dot],.m-ind,.m-lift,.m-press,.m-swap,.m-scrim,.m-scrim>*{transition:none !important}
+  .m-toast,.m-ping::after,.m-skel{animation:none !important}
+  .m-shine::before{display:none}
+}
+:root[data-motion=off] :is([data-m],[data-m]>*,[data-m-bars]>*,[data-m-draw],[data-m-ring],[data-m-wipe],[data-m-dot],.m-ind,.m-lift,.m-press,.m-swap,.m-scrim,.m-scrim>*){transition:none !important}
+:root[data-motion=off] :is(.m-toast,.m-skel),:root[data-motion=off] .m-ping::after{animation:none !important}
