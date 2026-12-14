@@ -7,3 +7,4 @@ A place for useful things I find or try out while building agents: UI templates,
 | Folder | What it is |
 | --- | --- |
 | [soft-ui-dashboard](soft-ui-dashboard/) | A dummy store admin dashboard in the neumorphism (soft UI) style, used as a reference for refactoring generic looking admin UIs. |
+| [glassy-dashboard](glassy-dashboard/) | A dummy personal finance dashboard in a glassmorphism (frosted glass) style, with send money and savings goal flows. |
