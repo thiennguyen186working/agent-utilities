@@ -9,7 +9,7 @@ Built from a short screen recording of a glass style finance dashboard. The code
 - Screens: Overview, Activity, Savings and goals, Reports, Components (live style guide).
 - Dialogs: Send money (people picker, quick amounts, success state), Add money to a goal, New goal.
 - Notifications popover, toasts, a prompt bar that routes simple requests (for example "send $40 to Sam" opens Send money with Sam picked).
-- Light and dark mode (moon button in the top bar).
+- Light and dark mode (moon button in the left icon rail).
 
 ## Reusing the style
 
