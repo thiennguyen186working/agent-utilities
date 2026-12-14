@@ -12,11 +12,13 @@ Open `index.html` in a browser. No build step. It loads the Inter font from Goog
 - **Reports:** 6M/12M switch, export chips, 4 KPIs, revenue vs target with dashed forecast bars, win-rate area chart, pipeline by stage, deals by owner, revenue by industry.
 - **Support:** 4 KPIs, Board/List switch, a ticket board you can drag cards across, a New ticket dialog, by channel, satisfaction gauge, new tickets per day.
 - **Also:** Leads table, Pipeline board (drag and drop), Contacts cards, and empty-state pages for Products, Quotes & invoices, Campaigns, Inbox, Calendar, Tasks and Settings.
-- **Motion panel** (wave icon, top right): replay the page, slow the motion down 2.5× or 6× to study it, or switch it off.
+- **Motion panel** (wave icon, top right): replay the page, slow the motion down 2.5× or 6× to study it, and switch between Light (default, smooth on phones), Rich (adds blur, desktop with a mouse only) and Off.
 
 ## Motion
 
-Everything that moves comes from the reusable kit in `motion/`. See `motion/README.md` for the tokens, attributes, JS API and how to drop it into the Soft UI and Glassy templates.
+Everything that moves comes from the reusable kit in `motion/` (v1.2, light). See `motion/README.md` for the modes, tokens, attributes and JS API.
+
+Performance: only the outer shell uses a live `backdrop-filter` blur (18 px), and phones, tablets and app webviews get no live blur at all: the shell turns more solid instead. Each page cascades in on its first visit only; Replay in the Motion panel plays it again.
 
 ## Design tokens
 

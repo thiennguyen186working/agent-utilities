@@ -25,3 +25,7 @@ Rules that make the style work:
 1. Surfaces share the ground colour. Depth comes only from the shadow pair.
 2. Navigation and charts sit in sunken wells; cards and buttons are raised.
 3. Low contrast, near-black text, one dark slate accent used sparingly.
+
+## Motion
+
+The page uses the light Glass Motion kit in `motion/` (same files as `crm-glass-dashboard/motion`). Pages cascade in on their first visit, numbers count up, charts draw, the sub-navigation pill slides between tabs, and a filter or page change replays only the table. Phones and app webviews get no live blur. Add `data-motion="rich"` to `<html>` for blurred entrances on desktop, or `data-motion="off"` to switch motion off. See `motion/README.md`.

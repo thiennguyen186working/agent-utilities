@@ -28,7 +28,7 @@
   --line:rgba(255,255,255,.11);
   --line-2:rgba(255,255,255,.18);
   --hi:inset 0 1px 0 rgba(255,255,255,.10);
-  --blur:blur(34px) saturate(140%);
+  --blur:blur(18px) saturate(135%);  /* only the shell uses it; phones get none (see below) */
   /* accents: one per account, used as vertical gradients into the dark */
   --orange:#f5a524; --violet:#7b61ff; --red:#e0475f; --green:#49b24f;
   --teal:#16b4a2; --pink:#d9449c; --blue:#3d82f6; --purple:#8e63f0;
@@ -79,6 +79,10 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stro
   padding:clamp(10px,1.3vw,18px);border-radius:var(--r-shell);background:var(--glass-shell);
   -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:1px solid var(--line);box-shadow:var(--sh-shell),var(--hi)}
 .main{display:grid;gap:16px;align-content:start}
+/* phones, tablets and app webviews: no live blur at all, the shell turns a little more solid instead */
+@media (max-width:900px),(pointer:coarse){
+  .shell{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(44,36,31,.88)}
+}
 
 /* rail */
 .rail{position:sticky;top:18px;align-self:start;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;border-radius:var(--r-pill);background:var(--glass-solid);border:1px solid var(--line)}
@@ -109,11 +113,11 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .me small{display:block;font-size:11px;color:var(--muted);line-height:1.2}
 
 /* more menu + motion panel */
-.pop{position:absolute;z-index:60;min-width:200px;padding:6px;border-radius:16px;background:rgba(30,24,20,.86);border:1px solid var(--line-2);
-  -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 24px 50px -20px rgba(0,0,0,.8);
-  opacity:0;visibility:hidden;transform:translateY(-6px) scale(.97);transform-origin:top;filter:blur(6px);
-  transition:opacity var(--m-d1),transform var(--m-d1) var(--m-spring),filter var(--m-d1),visibility 0s linear var(--m-d1)}
-.pop.on{opacity:1;visibility:visible;transform:none;filter:none;transition-delay:0s}
+.pop{position:absolute;z-index:60;min-width:200px;padding:6px;border-radius:16px;background:rgba(30,24,20,.96);border:1px solid var(--line-2);
+  box-shadow:0 24px 50px -20px rgba(0,0,0,.8);
+  opacity:0;visibility:hidden;transform:translateY(-6px) scale(.97);transform-origin:top;
+  transition:opacity var(--m-d1),transform var(--m-d1) var(--m-spring),visibility 0s linear var(--m-d1)}
+.pop.on{opacity:1;visibility:visible;transform:none;transition-delay:0s}
 .pop button.row{width:100%;display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;color:var(--ink-2);text-align:left}
 .pop button.row:hover,.pop button.row.active{background:rgba(255,255,255,.08);color:#fff}
 .pop h4{margin:6px 10px 8px;font-size:12px;font-weight:600;color:var(--muted)}
@@ -307,7 +311,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stro
 .skel{height:84px;border-radius:var(--r-tile)}
 
 /* dialog */
-.dlg{width:min(440px,100%);border-radius:24px;padding:20px;background:rgba(36,29,25,.82);border:1px solid var(--line-2);-webkit-backdrop-filter:blur(26px);backdrop-filter:blur(26px);box-shadow:0 40px 80px -30px rgba(0,0,0,.8),var(--hi);display:grid;gap:14px}
+.dlg{width:min(440px,100%);border-radius:24px;padding:20px;background:rgba(36,29,25,.96);border:1px solid var(--line-2);box-shadow:0 40px 80px -30px rgba(0,0,0,.8),var(--hi);display:grid;gap:14px}
 .dlg .hd{display:flex;align-items:center;gap:10px}
 .dlg h3{font-size:16px;font-weight:600;flex:1}
 .fld{display:grid;gap:6px;font-size:12px;color:var(--ink-2)}
@@ -390,7 +394,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stro
             <h4>Speed</h4>
             <div class="seg" id="speed"><button data-s="1" class="active">1×</button><button data-s="2.5">Slow</button><button data-s="6">Very slow</button></div>
             <h4>Animations</h4>
-            <div class="seg" id="mswitch"><button data-v="on" class="active">On</button><button data-v="off">Off</button></div>
+            <div class="seg" id="mswitch"><button data-v="light" class="active" data-tip="Smooth on phones" data-tip-side="bottom">Light</button><button data-v="rich" data-tip="Adds blur, desktop only" data-tip-side="bottom">Rich</button><button data-v="off">Off</button></div>
           </div>
         </div>
         <button class="round m-press" aria-label="Notifications" data-tip="2 new" data-tip-side="bottom"><svg class="i"><use href="#i-bell"/></svg><span class="dot m-ping"></span></button>
@@ -647,9 +651,10 @@ function drawTabs(){
 $('#morePop').innerHTML=Object.entries(PAGES).filter(([,p])=>p.more).map(([k,p])=>`<button class="row" role="menuitem" data-go="${k}">${ic(p.icon)}${p.label}</button>`).join('');
 
 /* ===================== router ===================== */
-async function go(k,{replay=false}={}){
+async function go(k,{replay=false,data=false}={}){
   if(!V[k])k='overview';
-  if(k===cur&&!replay)return;
+  if(k===cur&&!replay&&!data)return;
+  if(replay)M.forget(k);
   closePops();
   const olds=$$('#view .page'); olds.slice(0,-1).forEach(p=>p.remove()); const old=olds.at(-1);
   const nu=document.createElement('section'); nu.className='page'; nu.style.cssText='display:grid;gap:16px'; nu.dataset.page=k;
@@ -661,7 +666,8 @@ async function go(k,{replay=false}={}){
   drawTabs();
   $$('#morePop .row').forEach(b=>b.classList.toggle('active',b.dataset.go===k));
   if(location.hash.slice(1)!==k)history.replaceState(null,'','#'+k);
-  await M.transition(old,nu,{hide:v=>v.remove()});
+  await M.transition(old,nu,{hide:v=>v.remove(),once:k});
+  if(data)M.draw(nu);
   bind(nu);
 }
 railS=M.slider($('#rail'),'button','button.active');
@@ -692,7 +698,7 @@ function bind(page){
     const tot=list.reduce((t,a)=>t+parseFloat(a.pipe.slice(1)),0);M.countTo($('#kPipe'),tot>=1000?'$'+(tot/1000).toFixed(2)+'M':'$'+tot+'K');
     M.countTo($('#kHealth'),String(Math.round(list.reduce((t,a)=>t+(a.viz==='gauge'?a.val:a.pct||70),0)/list.length)));}}
   // report range
-  const rs=$('#rseg',page); if(rs){M.slider(rs);rs.onclick=e=>{const b=e.target.closest('[data-r]');if(!b||b.dataset.r===rep)return;rep=b.dataset.r;go('reports',{replay:true})}}
+  const rs=$('#rseg',page); if(rs){M.slider(rs);rs.onclick=e=>{const b=e.target.closest('[data-r]');if(!b||b.dataset.r===rep)return;rep=b.dataset.r;go('reports',{data:true})}}
   // support board / list
   const ss=$('#sseg',page); if(ss){const s=M.slider(ss);ss.onclick=e=>{const b=e.target.closest('[data-v]');if(!b||b.dataset.v===supView)return;supView=b.dataset.v;$$('[data-v]',ss).forEach(x=>x.classList.toggle('active',x===b));s.move(b);M.swap($('#sbody'),el=>{el.innerHTML=supView==='Board'?board(TICKETS,'t'):ticketList();dnd(el)})}}
   dnd(page);
@@ -728,7 +734,7 @@ $('#dlgForm').addEventListener('submit',e=>{e.preventDefault();const v=[...new F
 const sp=M.slider($('#speed')), ms=M.slider($('#mswitch'));
 $('#replay').onclick=()=>{closePops();go(cur,{replay:true})};
 $('#speed').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#speed button').forEach(x=>x.classList.toggle('active',x===b));sp.move(b);document.documentElement.style.setProperty('--m-speed',b.dataset.s);M.toast(b.dataset.s==='1'?'Normal speed':'Slowed down: replay to watch');};
-$('#mswitch').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#mswitch button').forEach(x=>x.classList.toggle('active',x===b));ms.move(b);if(b.dataset.v==='off')document.documentElement.dataset.motion='off';else delete document.documentElement.dataset.motion;};
+$('#mswitch').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#mswitch button').forEach(x=>x.classList.toggle('active',x===b));ms.move(b);if(b.dataset.v==='light')delete document.documentElement.dataset.motion;else document.documentElement.dataset.motion=b.dataset.v;M.toast(b.dataset.v==='rich'?(M.rich()?'Rich motion: replay to watch':'Rich motion needs a large screen and a mouse'):b.dataset.v==='off'?'Animations off':'Light motion');};
 $('#motionBtn').addEventListener('click',()=>{requestAnimationFrame(()=>{sp.move();ms.move()})});
 
 M.glow();

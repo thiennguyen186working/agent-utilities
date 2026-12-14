@@ -1,13 +1,22 @@
 /* =====================================================================
-   Glass Motion kit v1 — motion.js   (no dependencies, ~6 KB)
-   window.M = { play, leave, transition, count, countTo, slider, swap,
-                open, close, toast, auto, glow, reduced }
+   Glass Motion kit v1.2 (light) — motion.js   (no dependencies, ~7 KB)
+   window.M = { play, settle, draw, leave, transition, seen, forget,
+                count, countTo, slider, swap, open, close, toast, auto,
+                glow, reduced, rich }
+   Light by default: pass { once: 'page-key' } to play/transition so a
+   page cascades in on its first visit only and shows at once after that.
    ===================================================================== */
 (function (g) {
   'use strict';
   const root = document.documentElement;
   const mq = matchMedia('(prefers-reduced-motion: reduce)');
   const reduced = () => mq.matches || root.dataset.motion === 'off';
+  const rich = () => root.dataset.motion === 'rich' && matchMedia('(hover:hover) and (pointer:fine) and (min-width:1024px)').matches;
+  const fine = () => matchMedia('(hover:hover) and (pointer:fine)').matches;
+  /* pages already shown once: with { once: key } they show at once on later visits */
+  const visited = new Set();
+  const seen = key => key != null && visited.has(key);
+  const forget = key => (key == null ? visited.clear() : visited.delete(key));
   const cssNum = (name, fb) => { const v = parseFloat(getComputedStyle(root).getPropertyValue(name)); return isNaN(v) ? fb : v; };
   const speed = () => cssNum('--m-speed', 1);
   // timing tokens are written as calc(<n>ms * var(--m-speed)); read <n> so JS and CSS stay in step
@@ -61,11 +70,14 @@
     return i * ms('--m-stagger', 45) + (isPlate ? ms('--m-content-delay', 160) : 0) + extra;
   }
   const charts = '[data-m-bars],[data-m-draw],[data-m-ring],[data-m-wipe],[data-m-dot]';
+  // once a card has landed, drop its cascade delay so later hovers and changes react at once
+  const done = el => { const f = e => { if (e.target !== el) return; el.classList.add('m-done'); el.removeEventListener('transitionend', f); }; el.addEventListener('transitionend', f); };
   function arm(scope) {
     scope.querySelectorAll('[data-m-bars]').forEach(b => [...b.children].forEach((c, j) => c.style.setProperty('--j', j)));
     scope.querySelectorAll('[data-m-draw]').forEach(p => p.setAttribute('pathLength', '1'));
     scope.querySelectorAll('[data-m-ring]').forEach(c => { c.setAttribute('pathLength', '100'); c.style.setProperty('--p', c.dataset.mRing || 0); });
     scope.querySelectorAll(charts).forEach(c => { c.classList.remove('m-go'); clearTimeout(c._mto); });
+    if (scope.matches && scope.matches('[data-m-draw]')) scope.setAttribute('pathLength', '1');
   }
   function fire(scope, base) { // used for cards that enter on scroll
     const go = base + ms('--m-d2', 560) * 0.45;
@@ -76,12 +88,13 @@
   function later(el) {
     io = io || new IntersectionObserver(es => es.forEach(e => {
       if (!e.isIntersecting) return; io.unobserve(e.target);
-      e.target.style.setProperty('--i', 0); e.target.classList.add('m-in'); fire(e.target, 0);
+      e.target.style.setProperty('--i', 0); e.target.classList.add('m-in'); done(e.target); fire(e.target, 0);
     }), { rootMargin: '0px 0px -8% 0px' });
     io.observe(el);
   }
   /** Play every entrance inside scope: cards cascade, then numbers, bars, lines and rings. */
-  function play(scope = document.body, { fromViewport = true } = {}) {
+  function play(scope = document.body, { fromViewport = true, once } = {}) {
+    if (once != null) { if (visited.has(once)) { scope.classList.remove('m-out'); settle(scope); return false; } visited.add(once); }
     scope.classList.remove('m-out');
     scope.classList.add('m-reset'); // jump to the start state without animating backwards
     const cards = [...scope.querySelectorAll('[data-m]')];
@@ -89,14 +102,14 @@
     arm(scope);
     const vh = innerHeight; let k = 0; const below = [];
     cards.forEach(el => {
-      el.classList.remove('m-in');
+      el.classList.remove('m-in', 'm-done');
       if (fromViewport && el.getBoundingClientRect().top > vh * 1.02 && !el.parentElement.closest('[data-m]')) { below.push(el); return; }
       el.style.setProperty('--i', el.dataset.mI != null ? el.dataset.mI : Math.min(k++, CAP));
     });
-    void scope.offsetWidth; // commit the start state before flipping
+    void scope.getBoundingClientRect(); // commit the start state before flipping (works for SVG too)
     scope.classList.remove('m-reset');
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      cards.forEach(el => { if (!below.includes(el)) el.classList.add('m-in'); });
+      cards.forEach(el => { if (!below.includes(el)) { el.classList.add('m-in'); done(el); } });
       below.forEach(later);
       const waiting = below;
       scope.querySelectorAll(charts + ',[data-m-count]').forEach(n => {
@@ -108,21 +121,46 @@
       });
     }));
   }
-  /** Blur the scope away (resolves when done). */
+  /** Show everything in scope in its end state at once, without animating (e.g. after a search re-render). */
+  function settle(scope = document.body) {
+    scope.classList.add('m-reset');
+    arm(scope);
+    const cards = [...scope.querySelectorAll('[data-m]')];
+    if (scope.matches && scope.matches('[data-m]')) cards.push(scope);
+    cards.forEach(el => el.classList.add('m-in', 'm-done'));
+    scope.querySelectorAll(charts).forEach(c => c.classList.add('m-go'));
+    scope.querySelectorAll('[data-m-count]').forEach(n => { cancelAnimationFrame(n._mraf); clearTimeout(n._mto); n.textContent = n.dataset.mCount || n.dataset.mFinal || n.textContent; });
+    void scope.getBoundingClientRect();
+    scope.classList.remove('m-reset');
+  }
+  /** Play only the charts and numbers inside scope, right away (after a data change, a redraw or a theme switch). */
+  function draw(scope) {
+    scope.classList.add('m-reset'); arm(scope); void scope.getBoundingClientRect(); scope.classList.remove('m-reset');
+    const go = () => {
+      scope.querySelectorAll(charts).forEach(c => c.classList.add('m-go'));
+      if (scope.matches && scope.matches(charts)) scope.classList.add('m-go');
+      scope.querySelectorAll('[data-m-count]').forEach(n => count(n, 0));
+    };
+    if (reduced()) go(); else requestAnimationFrame(() => requestAnimationFrame(go));
+  }
+  /** Fade the scope away (resolves when done). */
   async function leave(scope) {
     if (reduced()) return;
     scope.classList.add('m-out');
     await wait(ms('--m-d1', 220));
   }
-  /** Page change: old view blurs out, new view cascades in. show/hide are yours. */
-  async function transition(from, to, { show = v => (v.hidden = false), hide = v => (v.hidden = true) } = {}) {
-    if (from && from !== to) { await leave(from); hide(from); from.classList.remove('m-out'); }
-    show(to); play(to);
+  /** Page change: old view fades out, new view cascades in. show/hide are yours.
+      With { once: key } a page already visited swaps at once with no cascade. */
+  async function transition(from, to, { show = v => (v.hidden = false), hide = v => (v.hidden = true), once } = {}) {
+    const again = seen(once);
+    if (from && from !== to) { if (!again) await leave(from); hide(from); from.classList.remove('m-out'); }
+    show(to); play(to, { once });
   }
 
   /* ---------- sliding pill ---------- */
   /** M.slider(navEl, '.item', '.active') → { move(el) }. Adds a pill under the active item. */
-  function slider(nav, item = 'button,a', active = '.active') {
+  const mem = {}; // last pill box per key, so a nav that is rebuilt on every render still slides
+  function slider(nav, item = 'button,a', active = '.active', { key } = {}) {
     nav.classList.add('m-slider');
     let ind = nav.querySelector(':scope > .m-ind');
     if (!ind) { ind = document.createElement('span'); ind.className = 'm-ind'; nav.prepend(ind); }
@@ -134,12 +172,13 @@
       if (el.offsetParent === nav) { x = el.offsetLeft; y = el.offsetTop; w = el.offsetWidth; h = el.offsetHeight; } // layout box: ignores transforms on the nav
       else { const a = nav.getBoundingClientRect(), b = el.getBoundingClientRect(); x = b.left - a.left + nav.scrollLeft - nav.clientLeft; y = b.top - a.top - nav.clientTop; w = b.width; h = b.height; }
       if (!w) return; // hidden nav: the ResizeObserver moves it once it has a size
-      if (first || reduced()) { ind.style.transition = 'none'; requestAnimationFrame(() => (ind.style.transition = '')); first = false; }
-      ind.style.opacity = 1;
-      ind.style.width = w + 'px'; ind.style.height = h + 'px';
-      ind.style.transform = `translate(${x}px, ${y}px)`;
+      const put = b => { ind.style.opacity = 1; ind.style.width = b.w + 'px'; ind.style.height = b.h + 'px'; ind.style.transform = `translate(${b.x}px, ${b.y}px)`; };
+      if (first && key && mem[key] && !reduced()) { // start where the old pill was, then slide
+        ind.style.transition = 'none'; put(mem[key]); void ind.offsetWidth; ind.style.transition = ''; first = false;
+      } else if (first || reduced()) { ind.style.transition = 'none'; requestAnimationFrame(() => (ind.style.transition = '')); first = false; }
+      put({ x, y, w, h }); if (key) mem[key] = { x, y, w, h };
     };
-    const ro = new ResizeObserver(() => { first = true; move(); }); ro.observe(nav);
+    const ro = new ResizeObserver(() => move()); ro.observe(nav); // label or window changes: glide to the new box
     move();
     return { move, el: ind };
   }
@@ -174,10 +213,15 @@
 
   /* ---------- pointer glow ---------- */
   function glow(scope = document) {
+    if (!fine()) return; // touch screens: no hover, so no glow and no pointer tracking
+    let raf = 0;
     scope.addEventListener('pointermove', e => {
-      const el = e.target.closest && e.target.closest('.m-glow'); if (!el) return;
-      const r = el.getBoundingClientRect();
-      el.style.setProperty('--mx', e.clientX - r.left + 'px'); el.style.setProperty('--my', e.clientY - r.top + 'px');
+      const el = e.target.closest && e.target.closest('.m-glow'); if (!el || raf) return;
+      const x = e.clientX, y = e.clientY;
+      raf = requestAnimationFrame(() => { // at most once a frame
+        raf = 0; const r = el.getBoundingClientRect();
+        el.style.setProperty('--mx', x - r.left + 'px'); el.style.setProperty('--my', y - r.top + 'px');
+      });
     }, { passive: true });
   }
 
@@ -199,5 +243,5 @@
     play(scope);
   }
 
-  g.M = { play, leave, transition, count, countTo, slider, swap, open, close, toast, auto, glow, reduced, version: '1.0.0' };
+  g.M = { play, settle, draw, leave, transition, seen, forget, count, countTo, slider, swap, open, close, toast, auto, glow, reduced, rich, version: '1.2.0' };
 })(window);

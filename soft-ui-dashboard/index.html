@@ -87,7 +87,7 @@ h1,h2,h3,p{margin:0}
 .well{background:var(--well);border-radius:var(--r-md);box-shadow:var(--in)}
 .chip{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--panel);box-shadow:var(--out-sm);color:var(--ink-2)}
 .chip svg.i{width:15px;height:15px}
-.btn{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 16px;border-radius:12px;background:var(--panel);box-shadow:var(--out-sm);font-size:var(--t-small);font-weight:600;transition:transform .15s var(--ease),box-shadow .15s}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 16px;border-radius:12px;background:var(--panel);box-shadow:var(--out-sm);font-size:var(--t-small);font-weight:600;transition:transform .15s var(--ease),box-shadow .15s,scale .15s var(--ease)}
 .btn:hover{transform:translateY(-1px)}
 .btn:active{box-shadow:var(--in-sm);transform:none}
 .btn.primary{background:var(--accent);color:var(--accent-ink);box-shadow:var(--out-sm),inset 0 1px 0 rgba(255,255,255,.15)}
@@ -184,7 +184,7 @@ main{padding-top:6px}
 .mixtop{display:flex;align-items:center;gap:10px;font-size:var(--t-small);font-weight:600}
 .mixtop b{margin-left:auto;font-size:14px}
 .bar{height:6px;margin:12px 0 8px;border-radius:9px;background:var(--well);box-shadow:var(--in-sm);overflow:hidden}
-.bar i{display:block;height:100%;border-radius:9px;background:var(--accent);width:0;transition:width .9s var(--ease)}
+.bar i{display:block;height:100%;border-radius:9px;background:var(--accent);width:0}
 .bar.alt i{background:var(--accent-2)}
 .mixfoot{display:flex;justify-content:space-between;font-size:var(--t-micro);color:var(--muted)}
 .section{margin-top:30px}
@@ -197,7 +197,6 @@ table{width:100%;border-collapse:collapse;font-size:var(--t-small)}
 th{padding:12px 14px;text-align:left;font-size:var(--t-micro);font-weight:600;color:var(--ink-2);border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:12px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
 tr:last-child td{border-bottom:0}
-tbody tr{animation:rise .45s var(--ease) both;animation-delay:calc(var(--i,0)*45ms)}
 tbody tr.click{cursor:pointer;transition:background .2s}
 tbody tr.click:hover{background:var(--well)}
 td.r,th.r{text-align:right}
@@ -228,7 +227,6 @@ td.r,th.r{text-align:right}
 /* catalog */
 .cat{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));margin-top:20px}
 .prod{padding:12px;cursor:pointer;text-align:left;transition:transform .25s var(--ease)}
-.prod:hover{transform:translateY(-3px)}
 .prod .ph{aspect-ratio:1;border-radius:14px;box-shadow:var(--in-sm);overflow:hidden;margin-bottom:12px}
 .prod .ph svg{width:100%;height:100%;display:block}
 .prod .meta{display:flex;justify-content:space-between;font-size:var(--t-micro);color:var(--muted)}
@@ -237,7 +235,7 @@ td.r,th.r{text-align:right}
 
 /* activity */
 .feed{margin-top:6px;padding:8px 22px}
-.ev{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line);animation:rise .45s var(--ease) both;animation-delay:calc(var(--i,0)*50ms)}
+.ev{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
 .ev:last-child{border-bottom:0}
 .ev b{font-weight:600}
 .ev small{color:var(--muted);font-size:var(--t-micro)}
@@ -259,6 +257,7 @@ td.r,th.r{text-align:right}
 
 /* modal + palette + toast */
 .overlay{position:fixed;inset:0;z-index:50;display:none;place-items:center;padding:16px;background:color-mix(in srgb,var(--bg) 55%,transparent);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+@media (max-width:760px),(pointer:coarse){.overlay{backdrop-filter:none;-webkit-backdrop-filter:none;background:color-mix(in srgb,var(--bg) 80%,transparent)}}
 .overlay.open{display:grid}
 .modal{width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;border-radius:26px;background:var(--panel);box-shadow:var(--out-lg);animation:pop .28s var(--ease)}
 .modal.wide{width:min(760px,100%)}
@@ -333,6 +332,13 @@ td.r,th.r{text-align:right}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+<link rel="stylesheet" href="motion/motion.css">
+<style>
+/* Glass Motion kit, tuned for soft UI: shorter lift, neumorphic hover shadow */
+:root{--m-lift:-3px;--m-lift-shadow:var(--out-lg);--m-blur:10px}
+.subnav .m-ind{background:var(--panel);box-shadow:var(--out-sm);border-radius:12px}
+.subnav button.on{background:transparent;box-shadow:none}
+</style>
 </head>
 <body>
 <div id="root"><p style="padding:40px;font:15px system-ui">Loading the soft UI dashboard…</p></div>
@@ -340,6 +346,7 @@ td.r,th.r{text-align:right}
 <div class="overlay" id="ov"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"><span class="chip"><svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span id="toastTxt"></span></div>
 
+<script src="motion/motion.js"></script>
 <script>
 {
 /* ---------------- icons (original line set) ---------------- */
@@ -557,7 +564,7 @@ V.components=()=>{const cols=[['--bg','Page ground'],['--panel','Raised surface'
 
 /* ---------------- chart ---------------- */
 let chartRO;
-function drawChart(){
+function drawChart(again){
   const box=document.getElementById('chart');if(!box)return;
   const svg=box.querySelector('svg'),tip=box.querySelector('.tip');
   const m=metrics(S.view==='dashboard'?30:S.period);const data=m.daily;
@@ -568,24 +575,45 @@ function drawChart(){
   const step=Math.max(1,Math.round(data.length/5));
   data.forEach((d,i)=>{if(i%step===0||i===data.length-1){if(i!==data.length-1&&data.length-1-i<step*0.6)return;g+=`<text class="axis" x="${x(i)}" y="${H-4}" text-anchor="${i===0?'start':i===data.length-1?'end':'middle'}">${fmtD(dayDate(d.d))}</text>`}});
   const path=data.map((d,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(d.v).toFixed(1)).join(' ');
-  const len=4000;
-  g+=`<path class="ln" d="${path}" style="stroke-dasharray:${len};stroke-dashoffset:${len};animation:draw 1.1s var(--ease) forwards"/>`;
-  if(data.length<=45)g+=data.map((d,i)=>`<circle class="dot" cx="${x(i)}" cy="${y(d.v)}" r="2.6"/>`).join('');
+  g+=`<path class="ln" d="${path}" data-m-draw/>`;
+  if(data.length<=45)g+=data.map((d,i)=>`<circle class="dot" cx="${x(i)}" cy="${y(d.v)}" r="2.6" data-m-dot/>`).join('');
   g+=`<circle class="hov" r="4.5" cx="-20" cy="-20" id="hov"/><rect x="${pl}" y="0" width="${W-pl-pr}" height="${H}" fill="transparent" id="hit"/>`;
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
   const hov=svg.querySelector('#hov'),hit=svg.querySelector('#hit');
   const move=e=>{const r=svg.getBoundingClientRect();const px=(e.touches?e.touches[0].clientX:e.clientX)-r.left;let i=Math.round((px-pl)/(W-pl-pr)*(data.length-1));i=Math.max(0,Math.min(data.length-1,i));const d=data[i];hov.setAttribute('cx',x(i));hov.setAttribute('cy',y(d.v));tip.innerHTML=`<b>${money(d.v)}</b>${fmtDY(dayDate(d.d))}`;tip.style.left=(x(i)+4)+'px';tip.style.top=(y(d.v)+10)+'px';tip.style.opacity=1};
   hit.addEventListener('mousemove',move);hit.addEventListener('touchmove',move,{passive:true});
   hit.addEventListener('mouseleave',()=>{tip.style.opacity=0;hov.setAttribute('cx',-20)});
-  if(chartRO)chartRO.disconnect();chartRO=new ResizeObserver(()=>{if(Math.abs((svg.clientWidth||0)-W)>4)drawChart()});chartRO.observe(svg);
+  if(chartRO)chartRO.disconnect();chartRO=new ResizeObserver(()=>{if(Math.abs((svg.clientWidth||0)-W)>4)drawChart(true)});chartRO.observe(svg);
+  if(again)M.settle(box); // a resize redraw shows the line at once
 }
-const st=document.createElement('style');st.textContent='@keyframes draw{to{stroke-dashoffset:0}}';document.head.appendChild(st);
 
-/* ---------------- motion helpers ---------------- */
-function countUp(){
-  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  document.querySelectorAll('[data-count]').forEach(el=>{const to=+el.dataset.count,f=el.dataset.fmt;const out=v=>f==='money'?money(v):Math.round(v).toString();if(reduce){el.textContent=out(to);return}const t0=performance.now(),dur=900;const tick=t=>{const k=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-k,3);el.textContent=out(to*e);if(k<1)requestAnimationFrame(tick)};requestAnimationFrame(tick)});
-  requestAnimationFrame(()=>document.querySelectorAll('.bar i[data-w]').forEach(b=>b.style.width=b.dataset.w+'%'));
+/* ---------------- motion (Glass Motion kit, see motion/README.md) ---------------- */
+// Tag what the views render, so the kit knows what to animate.
+function tagMotion(scope){
+  const q=(sel,fn)=>scope.querySelectorAll(sel).forEach(fn);
+  q('.fade',e=>{e.classList.remove('fade');e.style.animationDelay=''});
+  q('.rail',e=>e.dataset.m='left');
+  q('.top,.subnav',e=>e.dataset.m='fade');
+  q('.head',e=>e.dataset.m='rise');
+  q('.card:not(.feed):not(.attn .card),.tbl',e=>e.dataset.m='plate');
+  q('.card.feed',e=>e.dataset.m='fade');
+  q('.attn .card,tbody tr,.ev',e=>e.dataset.m='rise');
+  q('[data-count]',e=>{const v=+e.dataset.count;e.textContent=e.dataset.fmt==='money'?money(v):Math.round(v).toString();e.dataset.mCount=''});
+  q('.bar',b=>{b.dataset.mBars='x';const i=b.querySelector('i[data-w]');if(i)i.style.width=i.dataset.w+'%'});
+  q('.card.kpi,.card.prod,.attn .card',e=>e.classList.add('m-lift'));
+  q('.btn',e=>e.classList.add('m-press'));
+}
+// How a render should move:
+//  first: the whole app cascades in   page: a new page cascades in   data: numbers and charts replay
+//  list:  only the table rows or product cards replay                 quiet: no motion (typing, theme)
+function playMotion(mode,root,main){
+  tagMotion(mode==='first'?root:main);
+  const sub=root.querySelector('.subnav');if(sub)M.slider(sub,'button','button.on',{key:'sub-'+root.dataset.sec});
+  if(mode==='first'){M.play(root,{once:'v-'+S.view});return} // each page cascades in on its first visit only
+  M.settle(root.querySelector('.app')||root);
+  if(mode==='page')M.play(main,{once:'v-'+S.view});
+  else if(mode==='data')M.draw(main);
+  else if(mode==='list'){const l=main.querySelector('tbody,.grid.cat');if(l)M.play(l,{fromViewport:false})}
 }
 
 /* ---------------- frame ---------------- */
@@ -626,24 +654,25 @@ function signinView(){
 }
 
 /* ---------------- render ---------------- */
-function render(){
+function render(mode='quiet'){
   if(S.view==='signin'){if(shapeRO)shapeRO.disconnect();signinView();return}
   if(!VIEW_SECTION[S.view])S.view='sales';
   const prevSec=root.dataset.sec;const sec=VIEW_SECTION[S.view];
   root.innerHTML=frame();root.dataset.sec=sec;
-  const main=document.getElementById('main');main.innerHTML=V[S.view]();main.classList.remove('fade');void main.offsetWidth;main.classList.add('fade');
+  const main=document.getElementById('main');main.innerHTML=V[S.view]();
   drawShape();if(shapeRO)shapeRO.disconnect();shapeRO=new ResizeObserver(drawShape);shapeRO.observe(document.getElementById('stage'));
   if(document.getElementById('chart'))drawChart();
-  countUp();bindView();
+  playMotion(mode,root,main);bindView();
 }
-function go(v){S.page=1;if(location.hash.slice(1)!==v)location.hash=v;else{S.view=v;render()}}
-addEventListener('hashchange',()=>{S.view=location.hash.slice(1)||'sales';S.page=1;render();window.scrollTo({top:0})});
+function go(v){S.page=1;if(location.hash.slice(1)!==v)location.hash=v;else{S.view=v;render('page')}}
+addEventListener('hashchange',async()=>{const m=document.getElementById('main');if(m&&!M.seen('v-'+(location.hash.slice(1)||'sales')))await M.leave(m); // old page fades out first, unless the next one was seen already
+  S.view=location.hash.slice(1)||'sales';S.page=1;render(m?'page':'first');window.scrollTo({top:0})});
 
 function bindView(){
-  const per=document.getElementById('period');if(per)per.onchange=()=>{S.period=+per.value;render()};
+  const per=document.getElementById('period');if(per)per.onchange=()=>{S.period=+per.value;render('data')};
   const csv=document.getElementById('csv');if(csv)csv.onclick=()=>{const m=metrics(S.period);const rows=[['Channel','Orders','Units','Net order value'],...m.ch.map(c=>[c.n,c.orders,c.units,c.total.toFixed(2)])].map(r=>r.join(',')).join('\n');(navigator.clipboard?navigator.clipboard.writeText(rows):Promise.reject()).then(()=>toast('CSV copied to clipboard'),()=>toast('Copy is blocked here'))};
   const oq=document.getElementById('oq');if(oq)oq.oninput=()=>{S.q=oq.value;S.page=1;const pos=oq.selectionStart;render();const n=document.getElementById('oq');n.focus();n.setSelectionRange(pos,pos)};
-  const ost=document.getElementById('ost');if(ost)ost.onchange=()=>{S.status=ost.value;S.page=1;render()};
+  const ost=document.getElementById('ost');if(ost)ost.onchange=()=>{S.status=ost.value;S.page=1;render('list')};
   const cq=document.getElementById('cq');if(cq)cq.oninput=()=>{S.cq=cq.value;const pos=cq.selectionStart;render();const n=document.getElementById('cq');n.focus();n.setSelectionRange(pos,pos)};
   const inv=document.getElementById('invForm');if(inv)inv.onsubmit=e=>{e.preventDefault();const n=document.getElementById('invName').value.trim(),m=document.getElementById('invMail').value.trim(),r=document.getElementById('invRole').value;TEAM.push({n,e:m,role:r,st:'Pending',j:fmtDY(END),l:'—',c:'#7d8790'});toast('Invite saved for '+n+' (demo, nothing sent)');render()};
   const ss=document.getElementById('saveSet');if(ss)ss.onclick=()=>toast('Settings saved');
@@ -662,7 +691,7 @@ document.addEventListener('click',e=>{
   if(t.id==='openPal'){openPal();return}
   if(t.dataset.rail){go(t.dataset.rail);return}
   if(t.dataset.go){go(t.dataset.go);return}
-  if(t.dataset.pg){S.page+=+t.dataset.pg;render();return}
+  if(t.dataset.pg){S.page+=+t.dataset.pg;render('list');return}
   const row=e.target.closest('[data-edit]');if(row&&!ov.classList.contains('open')){openEdit(+row.dataset.edit);return}
 });
 document.addEventListener('keydown',e=>{
@@ -726,7 +755,7 @@ function openPal(){
 let tt;function toast(m){const t=document.getElementById('toast');document.getElementById('toastTxt').textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2400)}
 
 S.view=location.hash.slice(1)||'sales';
-render();
+render('first');
 }
 </script>
 </body>
