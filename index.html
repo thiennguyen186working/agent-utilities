@@ -84,7 +84,7 @@ header h1{font-size:34px;font-weight:800;flex:1}
 #rCall{font-size:19px;font-weight:600;margin:14px 0 8px}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}
 #rCopy{background:var(--mango-ink);color:#ffe3a3;border:0}
-#rCheck{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+#rCheck,#rFilt{list-style:none;padding:0;margin:0;display:grid;gap:8px}#rFilt{margin-top:8px}#rFilt li{border:2px dashed var(--berry);border-radius:12px;padding:10px 12px;background:var(--card)}
 #rCheck li{border:2px solid var(--berry);border-radius:12px;padding:10px 12px;background:var(--card)}
 .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.acts button{flex:1;min-width:30%}
 table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}td.n{font-weight:800;font-size:18px;text-align:center}th{font-size:13px;color:var(--soft);font-weight:600}
@@ -101,7 +101,7 @@ details{margin-top:22px;border-top:1px solid var(--line);padding-top:10px}summar
   <div class="kpis"><div><b id="rTotal">0</b><span>món</span></div><div><b id="rPeople">0</b><span>người gọi</span></div><div><b id="rKinds">0</b><span>loại món</span></div></div>
   <p id="rCall"></p>
   <div class="row"><button id="rCopy">Chép</button><button id="back">Nghe tiếp</button><button id="again">Lượt mới</button></div>
-  <div class="sec" id="rCheckWrap"><h2>Cần anh xác nhận</h2><ul id="rCheck"></ul></div>
+  <div class="sec" id="rCheckWrap"><h2>Cần anh xác nhận</h2><ul id="rCheck"></ul><ul id="rFilt"></ul></div>
   <div class="sec"><h2>Theo món</h2><table><thead><tr><th>Món</th><th>SL</th><th>Ai gọi</th></tr></thead><tbody id="rItems"></tbody></table></div>
   <div class="sec"><h2>Sửa từng phần</h2><ul id="rList"></ul>
     <form id="rAdd"><input id="rAddTxt" placeholder="Thêm: Chan một soda dâu" autocomplete="off"><button>Thêm</button></form></div>
@@ -286,9 +286,10 @@ const P = (() => {
           ignored.push({ text: raw, kind: 'echo' }); continue;
         }
         const who = person || (unknown && unknown.name) || ctx;
-        const whoFlags = [];
+        const whoFlags = u.mixed ? ['lẫn giọng'] : [];
         if (!person && unknown) whoFlags.push(unknown.sugg ? 'tên lạ' : 'tên ngoài danh sách');
         if (!person && !unknown && ctx && !named && !fresh) whoFlags.push('đoán người');
+        const wasCtxOnly = !person && !unknown && !named && !fresh;
         named = false; fresh = false;
         if (!who) whoFlags.push('chưa rõ ai');
         if (person) ctx = person; else if (unknown) ctx = unknown.name;
@@ -309,12 +310,19 @@ const P = (() => {
         }
         // món theo menu
         if (found.length) {
+          // món thứ 2 trong cùng câu mà xen giữa có đại từ tự xưng ("cho chị", "con muốn") → có thể là người khác chen vào
+          const PRON = new Set(['chị', 'con', 'cháu', 'tôi', 'mình', 'tui', 'tao', 'tớ', 'anh', 'em', 'cô', 'chú', 'bác']);
+          let prevEnd = -1;
           for (const f of found) {
+            const between = prevEnd >= 0 ? toks.slice(prevEnd, f.i) : [];
+            const cut = prevEnd >= 0 && between.some(t => PRON.has(t));
+            prevEnd = f.i + f.w;
             let qty = 1, qk = f.i - 1;
             while (qk >= 0 && (UNIT.has(toks[qk]))) qk--;
             if (qk >= 0 && qk !== personIdx && numAt(toks[qk]) != null) qty = numAt(toks[qk]);
             else if (qk === personIdx && toks[qk] === 'ba' && !person) qty = 3;
             const flags = [...whoFlags]; if (!f.exact) flags.push('nghe gần đúng');
+            if (cut && !flags.includes('lẫn giọng')) flags.push('có thể người khác chen vào');
             if (qk >= 0 && toks[qk] === 'ba' && qty === 3 && pAt('ba')) flags.push('“ba” là 3 ly hay Ba gọi?');
             emit({ person: who || '?', item: f.name, qty, flags, src: raw, add: isAdd, sugg: unknown && unknown.sugg });
             gotAny = true;
@@ -332,6 +340,8 @@ const P = (() => {
           while (words.length && FILL.has(words[words.length - 1])) words.pop();
           while (words.length && FILL.has(words[0])) words.shift();
           if (words.length && words.length <= 4) {
+            // món ngoài menu + người chỉ đoán theo câu trước = dễ là câu của người khác → để anh duyệt
+            if (wasCtxOnly) { ignored.push({ text: raw, kind: 'weak' }); gotAny = true; i = j - 1; continue; }
             const nm = words.join(' ');
             emit({ person: who || '?', item: nm[0].toUpperCase() + nm.slice(1), qty: n, flags: [...whoFlags, 'ngoài menu'], src: raw, add: isAdd, sugg: unknown && unknown.sugg });
             gotAny = true; i = j - 1;
@@ -373,95 +383,107 @@ const DEF_ROSTER = 'Toni\nMá|Mẹ\nBa|Bố';
 const DEF_MENU = 'Soda xoài\nSoda dâu\nSoda đào\nSoda chanh dây\nTrà nóng';
 let cfg = Object.assign({ roster: DEF_ROSTER, menu: DEF_MENU, thr: 0.55, filter: true }, store.get('cfg', {}));
 let profile = store.get('profile', null);
+if (profile && profile.v !== 2) profile = null; // hồ sơ giọng bản cũ: cần đăng ký lại
 let utts = store.get('utts', []);       // {text, t, owner:true|false|null, score, mixed}
 let edited = store.get('edited', null);  // danh sách món sau khi bấm Kết thúc (đã sửa tay)
 let running = false;
 const lines = s => s.split('\n').map(x => x.trim()).filter(Boolean);
 
-// ===== Đặc trưng giọng: cao độ + âm sắc + độ lớn =====
+// ===== Đặc trưng giọng v2: cao độ + âm sắc (đã trừ tiếng ồn nền) =====
+// Ghi chú QA: lọc tiếng ầm dưới 100 Hz, dò cao độ có chuẩn hóa đúng cho giọng trầm,
+// trừ phổ tiếng ồn nền, ngưỡng ồn tự thích nghi, chỉ chấm phần to nhất của mỗi câu.
 const V = (() => {
-  let ctx, an, src, stream, timer, td, fd, frames = [], noise = -70;
-  const NB = 20, NC = 12;
-  let melIdx = null;
+  let ctx, an, hp, src, stream, timer, td, fd, frames = [], ring = [], dbRing = [], nz = null, floor = -70;
+  const NB = 20, NC = 12; let melIdx = null;
   function buildMel(sr, n) {
     const mel = f => 2595 * Math.log10(1 + f / 700), inv = m => 700 * (10 ** (m / 2595) - 1);
     const lo = mel(120), hi = mel(5000), pts = [];
     for (let i = 0; i < NB + 2; i++) pts.push(Math.round(inv(lo + (hi - lo) * i / (NB + 1)) / (sr / 2) * n));
     return pts;
   }
-  function pitch(buf, sr) {
-    let best = 0, bl = -1; const n = buf.length;
-    let e0 = 0; for (let i = 0; i < n; i++) e0 += buf[i] * buf[i];
-    if (e0 < 1e-6) return 0;
-    for (let lag = Math.floor(sr / 450); lag <= Math.floor(sr / 70); lag++) {
-      let c = 0; for (let i = 0; i + lag < n; i++) c += buf[i] * buf[i + lag];
-      c /= e0; if (c > best) { best = c; bl = lag; }
+  const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : 0; };
+  function pitch(b, sr) {
+    const n = b.length, lo = Math.floor(sr / 450), hi = Math.floor(sr / 70);
+    const cs = new Float64Array(n + 1); for (let i = 0; i < n; i++) cs[i + 1] = cs[i] + b[i] * b[i];
+    if (cs[n] < 1e-6) return 0;
+    const c = new Float64Array(hi - lo + 1);
+    for (let l = lo; l <= hi; l++) {
+      let s = 0; for (let i = 0; i + l < n; i++) s += b[i] * b[i + l];
+      c[l - lo] = s / Math.sqrt(cs[n - l] * (cs[n] - cs[l]) + 1e-12);
     }
-    return best > 0.45 ? sr / bl : 0;
+    let k0 = -1; for (let i = 0; i < c.length; i++) if (c[i] < 0.3) { k0 = i; break; }
+    if (k0 < 0) return 0;
+    let k = k0; for (let i = k0; i < c.length; i++) if (c[i] > c[k]) k = i;
+    if (k >= c.length - 1 || c[k] < 0.6) return 0;
+    for (let j = k0; j <= k; j++) if (c[j] >= 0.9 * c[k] && (j === 0 || c[j] >= c[j - 1]) && (j + 1 >= c.length || c[j] >= c[j + 1])) { k = j; break; }
+    return sr / (lo + k);
   }
   function frame() {
     an.getFloatTimeDomainData(td); an.getFloatFrequencyData(fd);
     let s = 0; for (let i = 0; i < td.length; i++) s += td[i] * td[i];
     const db = 10 * Math.log10(s / td.length + 1e-12);
-    const f0 = db > noise + 8 ? pitch(td, ctx.sampleRate) : 0;
-    const b = [];
-    for (let k = 1; k <= NB; k++) {
-      let e = 0, c = 0;
-      for (let i = melIdx[k - 1]; i <= melIdx[k + 1]; i++) { e += 10 ** (fd[i] / 10); c++; }
-      b.push(10 * Math.log10(e / Math.max(c, 1) + 1e-12));
-    }
-    const mean = b.reduce((x, y) => x + y, 0) / NB;
-    const cc = [];
-    for (let j = 1; j <= NC; j++) { let v = 0; for (let k = 0; k < NB; k++) v += (b[k] - mean) * Math.cos(Math.PI * j * (k + 0.5) / NB); cc.push(v / NB); }
-    const f = { t: performance.now(), db, f0, cc, voiced: f0 > 0 };
+    dbRing.push(db); if (dbRing.length > 125) dbRing.shift();
+    if (dbRing.length % 10 === 0 || dbRing.length < 10) floor = pct(dbRing, 0.2);
+    const act = db > floor + 10;
+    const bands = [];
+    for (let k = 1; k <= NB; k++) { let e = 0, c = 0; for (let i = melIdx[k - 1]; i <= melIdx[k + 1]; i++) { e += 10 ** (fd[i] / 10); c++; } bands.push(e / Math.max(c, 1)); }
+    ring.push(bands); if (ring.length > 75) ring.shift();
+    if (!nz || ring.length % 10 === 0) nz = bands.map((_, k) => pct(ring.map(r => r[k]), 0.15));
+    const lb = bands.map((e, k) => 10 * Math.log10(Math.max(e - nz[k], e * 0.05) + 1e-12));
+    const mean = lb.reduce((x, y) => x + y, 0) / NB, cc = [];
+    for (let j = 1; j <= NC; j++) { let v = 0; for (let k = 0; k < NB; k++) v += (lb[k] - mean) * Math.cos(Math.PI * j * (k + 0.5) / NB); cc.push(v / NB); }
+    const f0 = act ? pitch(td, ctx.sampleRate) : 0;
+    const f = { t: performance.now(), db, f0, cc, act, fl: floor, voiced: f0 > 0 };
     frames.push(f); if (frames.length > 3000) frames.splice(0, 1000);
     V.onFrame && V.onFrame(f);
   }
   return {
-    frames: () => frames,
-    get noise() { return noise; }, set noise(v) { noise = v; },
+    frames: () => frames, get noise() { return floor; },
     async open() {
       if (ctx) return true;
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
       ctx = new (window.AudioContext || window.webkitAudioContext)();
-      src = ctx.createMediaStreamSource(stream); an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0;
-      src.connect(an); td = new Float32Array(an.fftSize); fd = new Float32Array(an.frequencyBinCount);
+      src = ctx.createMediaStreamSource(stream);
+      hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 100;
+      an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0;
+      src.connect(hp); hp.connect(an); td = new Float32Array(an.fftSize); fd = new Float32Array(an.frequencyBinCount);
       melIdx = buildMel(ctx.sampleRate, an.frequencyBinCount);
       timer = setInterval(frame, 40); return true;
     },
-    close() { clearInterval(timer); try { stream.getTracks().forEach(t => t.stop()); ctx.close(); } catch {} ctx = null; frames = []; },
+    close() { clearInterval(timer); try { stream.getTracks().forEach(t => t.stop()); ctx.close(); } catch {} ctx = null; frames = []; ring = []; dbRing = []; nz = null; },
     resume() { ctx && ctx.state === 'suspended' && ctx.resume(); }
   };
 })();
 const med = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+const p90 = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(0.9 * (s.length - 1))]; };
+// chỉ giữ phần to nhất của câu (bỏ tiếng xì xào nền lọt vào khoảng trống)
+const loudest = fr => { if (!fr.length) return fr; const pk = p90(fr.map(f => f.db)); return fr.filter(f => f.db >= pk - 12); };
 function makeProfile(fr) {
-  const v = fr.filter(f => f.voiced);
-  if (v.length < 40) return null;
-  const NC = v[0].cc.length, mu = [], sd = [];
+  const a = loudest(fr.filter(f => f.act)), vf = a.filter(f => f.voiced).map(f => f.f0);
+  if (a.length < 40 || vf.length < 8) return null;
+  const NC = a[0].cc.length, mu = [], sd = [];
   for (let j = 0; j < NC; j++) {
-    const xs = v.map(f => f.cc[j]), m = xs.reduce((a, b) => a + b, 0) / xs.length;
-    mu.push(m); sd.push(Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length) + 0.5);
+    const xs = a.map(f => f.cc[j]), m = xs.reduce((x, y) => x + y, 0) / xs.length;
+    mu.push(m); sd.push(Math.sqrt(xs.reduce((x, y) => x + (y - m) ** 2, 0) / xs.length) + 0.5);
   }
-  return { f0: med(v.map(f => f.f0)), db: med(v.map(f => f.db)), mu, sd, n: v.length, at: Date.now() };
+  return { v: 2, f0: med(vf), db: med(a.map(f => f.db)), mu, sd, n: a.length, at: Date.now() };
 }
-// điểm của một khối ~0.4s khung có tiếng
-function blockScore(bl) {
-  const f0 = med(bl.map(f => f.f0)), db = med(bl.map(f => f.db));
-  const semi = 12 * Math.log2(f0 / profile.f0);
-  const sp = Math.exp(-((semi / 4) ** 2));
+// điểm giống giọng anh: 0..1 (cao độ 30%, âm sắc 70%)
+function voiceScore(fr) {
+  const vf = fr.filter(f => f.voiced).map(f => f.f0);
+  const sp = vf.length >= 2 ? Math.exp(-((12 * Math.log2(med(vf) / profile.f0) / 3) ** 2)) : 0.5;
   let d = 0; const NC = profile.mu.length;
-  for (let j = 0; j < NC; j++) { const m = bl.reduce((a, f) => a + f.cc[j], 0) / bl.length; d += ((m - profile.mu[j]) / profile.sd[j]) ** 2; }
-  const st = Math.exp(-(d / NC) / 1.5);
-  const sl = Math.min(1, Math.max(0, (db - (profile.db - 14)) / 10));
-  return 0.45 * sp + 0.35 * st + 0.2 * sl;
+  for (let j = 0; j < NC; j++) { const m = fr.reduce((a, f) => a + f.cc[j], 0) / fr.length; d += ((m - profile.mu[j]) / profile.sd[j]) ** 2; }
+  const st = 1 / (1 + (d / NC / 0.2) ** 4);
+  return 0.3 * sp + 0.7 * st;
 }
 function scoreWindow(t0, t1) {
-  const v = V.frames().filter(f => f.t >= t0 && f.t <= t1 && f.voiced);
-  if (v.length < 6) return { share: null, n: v.length };
-  const blocks = []; for (let i = 0; i < v.length; i += 10) { const b = v.slice(i, i + 10); if (b.length >= 5) blocks.push(blockScore(b)); }
-  if (!blocks.length) return { share: null, n: v.length };
-  const own = blocks.filter(s => s >= cfg.thr).length;
-  return { share: own / blocks.length, n: v.length, best: Math.max(...blocks) };
+  const fr = loudest(V.frames().filter(f => f.t >= t0 && f.t <= t1 && f.act));
+  if (fr.length < 4) return { score: null, n: fr.length };
+  // giọng chỉ nhỉnh hơn tiếng ồn chưa tới 8 dB: không đủ để phân biệt → giữ lại, để anh xác nhận
+  const snr = p90(fr.map(f => f.db)) - med(fr.map(f => f.fl));
+  if (snr < 8) return { score: null, n: fr.length, noisy: true };
+  return { score: voiceScore(fr), n: fr.length };
 }
 
 // ===== Nhận dạng giọng nói (Safari/Chrome) =====
@@ -495,10 +517,10 @@ function addUtt(text, manual) {
   let owner = true, score = null, mixed = false;
   if (!manual && cfg.filter && profile) {
     const w = scoreWindow(Math.max(lastFinalAt, now - 9000), now);
-    score = w.share;
-    if (w.share == null) owner = true, mixed = true;          // quá ngắn để chấm: giữ lại nhưng gắn cờ
-    else if (w.share >= 0.4) owner = true;
-    else if (w.share >= 0.2) owner = true, mixed = true;
+    score = w.score;
+    if (w.score == null) mixed = true;                 // quá ngắn để chấm: giữ lại nhưng gắn cờ
+    else if (w.score >= cfg.thr) owner = true;
+    else if (w.score >= cfg.thr - 0.08) mixed = true;  // sát ngưỡng: giữ, gắn cờ "lẫn giọng"
     else owner = false;
   }
   lastFinalAt = now;
@@ -551,11 +573,12 @@ function renderLive() {
   $('log').innerHTML = utts.slice(-30).reverse().map(u => `<li class="${u.owner ? (u.mixed ? 'mix' : 'me') : 'other'}">${esc(u.text)}<small>${u.manual ? 'gõ tay' : u.owner ? (u.mixed ? 'lẫn giọng' : (u.score == null ? '' : 'giọng anh')) : 'giọng khác, bỏ qua'}</small></li>`).join('');
 }
 V.onFrame = f => {
+  const m = $('meter'); m.style.setProperty('--l', Math.max(0, Math.min(1, (f.db - V.noise) / 40)));
   if (!profile) return;
-  const fr = V.frames(), v = fr.slice(-12).filter(x => x.voiced);
-  const m = $('meter'); const lvl = Math.max(0, Math.min(1, (f.db - V.noise) / 40));
-  m.style.setProperty('--l', lvl);
-  m.dataset.who = v.length >= 5 ? (blockScore(v) >= cfg.thr ? 'me' : 'other') : '';
+  // cảnh báo ồn: nền ồn gần bằng giọng anh lúc đăng ký
+  const loud = f.fl > profile.db - 10; if (loud !== V._loud) { V._loud = loud; status(loud ? 'Đang rất ồn: đưa điện thoại sát miệng hơn. Câu nào app không chắc sẽ vào mục xác nhận.' : '', loud); }
+  const a = V.frames().slice(-15).filter(x => x.act);
+  m.dataset.who = a.length >= 6 ? (voiceScore(a) >= cfg.thr ? 'me' : 'other') : '';
 };
 
 // ===== Màn kết quả =====
@@ -565,9 +588,15 @@ function renderResult() {
   $('rCall').textContent = s.callout || 'Chưa có món nào.';
   const roster = [...new Set(lines(cfg.roster).map(l => l.split('|')[0].trim()))];
   const pending = edited.filter(o => o.flags.some(FLAG_WARN));
-  $('rCheckWrap').hidden = !pending.length;
+  // câu bị lọc (giọng khác / nói chồng) nhưng có tên + món rõ ràng: đưa lên để anh quyết
+  const keptSrc = new Set(edited.map(o => o.src));
+  const filtered = utts.filter(u => !u.owner && !u.dismissed).map(u => ({ u, r: P.parse([u], lines(cfg.roster), lines(cfg.menu)).orders.filter(o => !o.flags.includes('đoán người') && !o.flags.includes('chưa rõ ai')) })).filter(x => x.r.length && !keptSrc.has(x.r[0].src));
+  $('rFilt').innerHTML = filtered.map((x, k) => `<li data-k="${k}"><div>${x.r.map(o => `<b>${esc(o.person)}</b> · ${o.qty} ${esc(o.item)}`).join('<br>')}<small>Bị lọc vì giống giọng người khác — “${esc(x.u.text)}”</small></div><div class="acts"><button data-a="take">Thêm</button><button data-a="drop">Bỏ</button></div></li>`).join('');
+  $('rFilt').onclick = e => { const b = e.target.closest('button'); if (!b) return; const x = filtered[+b.closest('li').dataset.k];
+    x.u.dismissed = true; store.set('utts', utts); if (b.dataset.a === 'take') addFromText(x.u.text); else renderResult(); };
+  $('rCheckWrap').hidden = !pending.length && !filtered.length;
   $('rCheck').innerHTML = pending.map(o => `<li data-id="${o.id}"><div><b>${esc(o.person)}</b> · ${o.qty} ${esc(o.item)}<small>${o.flags.filter(FLAG_WARN).map(esc).join(' · ')} — “${esc(o.src)}”</small></div>
-    <div class="acts">${o.sugg ? `<button data-a="as" data-v="${esc(o.sugg)}">Là ${esc(o.sugg)}</button>` : ''}<button data-a="ok">Đúng rồi</button><button data-a="edit">Sửa</button></div></li>`).join('');
+    <div class="acts">${o.sugg ? `<button data-a="as" data-v="${esc(o.sugg)}">Là ${esc(o.sugg)}</button>` : ''}<button data-a="ok">Đúng rồi</button><button data-a="edit">Sửa</button><button data-a="drop">Bỏ</button></div></li>`).join('');
   $('rItems').innerHTML = s.items.map(i => `<tr><td>${esc(i.item)}</td><td class="n">${i.qty}</td><td>${esc(i.who.join(', '))}</td></tr>`).join('');
   $('rList').innerHTML = edited.map(o => `<li data-id="${o.id}">
       <input aria-label="Ai gọi" list="dlPeople" value="${esc(o.person)}" data-f="person">
@@ -577,8 +606,9 @@ function renderResult() {
   $('dlPeople').innerHTML = roster.map(p => `<option value="${esc(p)}">`).join('');
   $('dlMenu').innerHTML = lines(cfg.menu).map(p => `<option value="${esc(p)}">`).join('');
   const ign = P.parse(utts.filter(u => u.owner), lines(cfg.roster), lines(cfg.menu)).ignored;
-  const miss = [...utts.filter(u => !u.owner).map(u => ({ text: u.text, why: 'giọng khác' })),
+  const miss = [...utts.filter(u => !u.owner && !u.dismissed).map(u => ({ text: u.text, why: 'giọng khác' })),
     ...ign.filter(x => x.kind === 'echo').map(x => ({ text: x.text, why: 'nhắc món, không rõ ai' })),
+    ...ign.filter(x => x.kind === 'weak').map(x => ({ text: x.text, why: 'món ngoài menu, không nói tên' })),
     ...ign.filter(x => x.kind === 'chat').map(x => ({ text: x.text, why: 'không thấy món' }))];
   $('rMissN').textContent = miss.length;
   $('rMiss').innerHTML = miss.map((m, k) => `<li><span>${esc(m.text)}<small>${esc(m.why)}</small></span><button data-k="${k}">Thêm vào</button></li>`).join('');
@@ -608,6 +638,7 @@ $('rCheck').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const o = byId(b); if (!o) return;
   if (b.dataset.a === 'as') { o.person = b.dataset.v; o.flags = []; }
   if (b.dataset.a === 'ok') o.flags = [];
+  if (b.dataset.a === 'drop') edited.splice(edited.indexOf(o), 1);
   if (b.dataset.a === 'edit') { const li = $('rList').querySelector(`li[data-id="${o.id}"] input`); li && (li.scrollIntoView({ block: 'center' }), li.focus()); return; }
   store.set('edited', edited); renderResult();
 });
@@ -639,7 +670,6 @@ async function enroll() {
   try { await V.open(); } catch { say.textContent = 'Không mở được mic. Mở trang bằng Safari qua https và cho phép micro.'; return; }
   b.disabled = true; say.textContent = 'Im lặng 2 giây để đo tiếng ồn…';
   const t0 = performance.now(); await new Promise(r => setTimeout(r, 2000));
-  V.noise = med(V.frames().filter(f => f.t >= t0).map(f => f.db));
   const t1 = performance.now(); const dur = 15000;
   let k = 0; say.textContent = SENT[0];
   const iv = setInterval(() => {
@@ -650,9 +680,9 @@ async function enroll() {
   const pr = makeProfile(V.frames().filter(f => f.t >= t1));
   V.close(); b.disabled = false; bar.style.width = '0';
   if (!pr) { say.textContent = 'Chưa nghe đủ giọng. Đọc to, rõ hơn rồi thử lại.'; return; }
-  pr.noise = V.noise; profile = pr; store.set('profile', profile);
+  profile = pr; store.set('profile', profile);
   say.textContent = 'Xong. Giờ app nhận ra giọng anh.';
-  $('sProf').textContent = `Đã đăng ký (${Math.round(pr.f0)} Hz)`;
+  $('sProf').textContent = `Đã đăng ký (${Math.round(pr.f0)} Hz)`; $('hint').hidden = true;
 }
 $('sEnroll').addEventListener('click', enroll);
 
