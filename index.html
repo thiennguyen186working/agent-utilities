@@ -227,6 +227,7 @@ const P = (() => {
   function parse(utts, roster, menu) {
     const { people, items } = prep(roster, menu);
     const pAt = tok => people.find(p => p.key === tok);
+    const CONJ = new Set(['và', 'với', 'còn', 'rồi', 'thêm', 'cho', 'nha', 'nhé']);
     const pLoose = tok => people.find(p => strip(p.key) === strip(tok) && p.key !== tok);
     let orders = [], ignored = [], ctx = null, fresh = false, named = false, seq = 0, lastKey = null;
 
@@ -243,15 +244,30 @@ const P = (() => {
     };
 
     for (const u of utts) {
-      for (const cl of clauses(u.text)) {
+      const queue = clauses(u.text);
+      while (queue.length) {
+        const cl = queue.shift();
         let gotAny = false;
         const toks = cl.toks, raw = toks.join(' ');
         const isQ = cl.q || Q.test(raw);
         const { found, used } = findItems(toks, items);
         // người
         let person = null, personIdx = -1, unknown = null;
+        const isPersonAt = i => {
+          if (used[i] || !pAt(toks[i])) return false;
+          if (i === 0) return true;
+          const prev = toks[i - 1];
+          if (FILL.has(prev) || CONJ.has(prev) || used[i - 1]) return true;
+          return !toks.slice(0, i).some(t => numAt(t) != null); // sau số lượng mà dính chữ trước = một phần tên món
+        };
+        // không có dấu câu: "Bo một soda xoài Bon hai soda dâu" → tách ở mỗi chỗ "tên + số lượng"
+        const cut = toks.findIndex((t, i) => i > 0 && isPersonAt(i) && toks[i + 1] != null && numAt(toks[i + 1]) != null);
+        // câu hỏi dính câu trả lời: "bo uống gì soda xoài một soda xoài" → tách sau chữ "gì"
+        const qi = toks.indexOf('gì');
+        if (qi >= 0 && qi < toks.length - 1 && found.some(f => f.i > qi)) { queue.unshift({ toks: toks.slice(0, qi + 1), q: true }, { toks: toks.slice(qi + 1), q: cl.q }); continue; }
+        if (cut > 0) { queue.unshift({ toks: toks.slice(0, cut), q: false }, { toks: toks.slice(cut), q: cl.q }); continue; }
         for (let i = 0; i < toks.length; i++) {
-          if (used[i]) continue;
+          if (!isPersonAt(i)) continue;
           const p = pAt(toks[i]);
           if (p) {
             // "ba" có thể là số 3: là người nếu theo sau là số / động từ / đứng cuối câu hỏi
@@ -337,12 +353,11 @@ const P = (() => {
           if (toks[i] === 'ba' && i === 0 && who == null) continue;
           let j = i + 1; while (j < toks.length && UNIT.has(toks[j])) j++;
           const words = [];
-          while (j < toks.length && words.length < 5 && numAt(toks[j]) == null && !pAt(toks[j])) { words.push(toks[j]); j++; }
+          while (j < toks.length && words.length < 5 && numAt(toks[j]) == null && !isPersonAt(j)) { words.push(toks[j]); j++; }
           while (words.length && FILL.has(words[words.length - 1])) words.pop();
           while (words.length && FILL.has(words[0])) words.shift();
           if (words.length && words.length <= 4) {
-            // món ngoài menu + người chỉ đoán theo câu trước = dễ là câu của người khác → để anh duyệt
-            if (wasCtxOnly) { ignored.push({ text: raw, kind: 'weak' }); gotAny = true; i = j - 1; continue; }
+
             const nm = words.join(' ');
             emit({ person: who || '?', item: nm[0].toUpperCase() + nm.slice(1), qty: n, flags: [...whoFlags, 'ngoài menu'], src: raw, add: isAdd, sugg: unknown && unknown.sugg });
             gotAny = true; i = j - 1;
