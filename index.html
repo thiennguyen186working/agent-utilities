@@ -53,7 +53,7 @@ header h1{font-size:34px;font-weight:800;flex:1}
 </header>
 
 <style>
-#status{margin:14px 0 0;font-size:15px}#status.warn{background:light-dark(#ffe9ec,#3a1820);border-left:4px solid var(--berry);padding:10px 12px;border-radius:8px}
+#rEmpty{font-size:15px}#status{margin:14px 0 0;font-size:15px}#status.warn,#rEmpty{background:light-dark(#ffe9ec,#3a1820);border-left:4px solid var(--berry);padding:10px 12px;border-radius:8px}
 #hint{margin:14px 0 0;padding:12px;border-radius:10px;background:var(--card);border:1.5px solid var(--line)}
 #keepWrap{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:15px}#keepWrap input{width:22px;height:22px}
 .sec{margin-top:22px}.sec h2{font-size:20px;margin-bottom:8px}
@@ -100,6 +100,7 @@ details{margin-top:22px;border-top:1px solid var(--line);padding-top:10px}summar
 <main id="result">
   <div class="kpis"><div><b id="rTotal">0</b><span>món</span></div><div><b id="rPeople">0</b><span>người gọi</span></div><div><b id="rKinds">0</b><span>loại món</span></div></div>
   <p id="rCall"></p>
+  <p id="rEmpty" class="warn" hidden></p>
   <div class="row"><button id="rCopy">Chép</button><button id="back">Nghe tiếp</button><button id="again">Lượt mới</button></div>
   <div class="sec" id="rCheckWrap"><h2>Cần anh xác nhận</h2><ul id="rCheck"></ul><ul id="rFilt"></ul></div>
   <div class="sec"><h2>Theo món</h2><table><thead><tr><th>Món</th><th>SL</th><th>Ai gọi</th></tr></thead><tbody id="rItems"></tbody></table></div>
@@ -488,32 +489,52 @@ function scoreWindow(t0, t1) {
 
 // ===== Nhận dạng giọng nói (Safari/Chrome) =====
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, lastFinalAt = 0, lastFinalTxt = '', wake = null;
+let rec = null, lastFinalAt = 0, wake = null, endWait = null;
+// Safari trên iPhone thường không "chốt" câu: chữ cứ dài ra trong một kết quả tạm.
+// Nên app tự chốt: lấy phần chữ mới, chốt khi im 0,8 giây, khi có kết quả chốt, hoặc khi dừng.
+let sesWords = 0, pendingTxt = '', idleT = null, lastUpd = 0, committed = [];
+const diag = { results: 0, errors: [] };
+const words = s => s.trim().split(/\s+/).filter(Boolean);
+function flush() {
+  clearTimeout(idleT);
+  const w = words(pendingTxt); if (w.length > sesWords) { addUtt(w.slice(sesWords).join(' '), false, lastUpd || performance.now()); sesWords = w.length; committed = w; }
+  $('interim').textContent = '';
+}
 function startRec() {
   if (!SR) return;
   rec = new SR(); rec.lang = 'vi-VN'; rec.continuous = true; rec.interimResults = true;
-  lastFinalTxt = '';
+  sesWords = 0; pendingTxt = ''; committed = [];
   rec.onresult = e => {
-    let interim = '';
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i]; let txt = r[0].transcript.trim();
-      if (!r.isFinal) { interim += txt + ' '; continue; }
-      if (lastFinalTxt && txt.startsWith(lastFinalTxt)) txt = txt.slice(lastFinalTxt.length).trim(); // iOS hay lặp lại cả đoạn
-      lastFinalTxt = r[0].transcript.trim();
-      if (txt) addUtt(txt);
-    }
-    $('interim').textContent = interim;
+    diag.results++;
+    let full = '', allFinal = true;
+    for (let i = 0; i < e.results.length; i++) { full += e.results[i][0].transcript + ' '; if (!e.results[i].isFinal) allFinal = false; }
+    // một số bản Chrome chỉ gửi phần mới từ resultIndex: ghép lại cho đủ
+    if (e.resultIndex > 0 && words(full).length < sesWords) full = pendingTxt + ' ' + full;
+    // kết quả mới không nối tiếp phần đã chốt (máy gửi từng câu riêng) → coi là đoạn mới
+    const fw = words(full);
+    if (sesWords && (fw.length < sesWords || fw[0] !== committed[0])) { sesWords = 0; committed = []; }
+    pendingTxt = full; lastUpd = performance.now();
+    $('interim').textContent = words(full).slice(sesWords).join(' ');
+    clearTimeout(idleT);
+    if (allFinal) flush(); else idleT = setTimeout(flush, 800);
   };
   rec.onerror = e => {
-    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { status('Safari chưa cho dùng mic hoặc nhận dạng giọng nói. Vào Cài đặt > Safari > Micro.', true); stop(); }
-    else if (e.error === 'audio-capture' && cfg.filter) { status('Máy không cho vừa lọc giọng vừa nhận dạng. Tắt "Lọc giọng" trong Cài đặt rồi thử lại.', true); }
+    diag.errors.push(e.error);
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { status('Safari chưa cho dùng mic hoặc nhận dạng giọng nói. Vào Cài đặt > Safari > Micro, và Cài đặt > Quyền riêng tư > Nhận dạng lời nói.', true); }
+    else if (e.error === 'audio-capture' && cfg.filter) status('Máy không cho vừa lọc giọng vừa nhận dạng. Tắt "Lọc giọng" trong Cài đặt rồi thử lại.', true);
     else if (e.error === 'network') status('Mất mạng: Safari cần mạng để nhận dạng tiếng Việt. Đang thử lại…', true);
   };
-  rec.onend = () => { if (running) setTimeout(() => { if (running) try { rec.start(); lastFinalTxt = ''; } catch {} }, 250); };
-  try { rec.start(); } catch {}
+  rec.onend = () => {
+    flush(); sesWords = 0; pendingTxt = ''; committed = [];
+    if (endWait) { endWait(); endWait = null; return; }
+    if (running) setTimeout(() => { if (running) try { rec.start(); } catch {} }, 250);
+  };
+  try { rec.start(); } catch (err) { diag.errors.push('start:' + err.message); }
+  // 8 giây không có chữ nào: báo cho anh biết
+  setTimeout(() => { if (running && !diag.results) status(cfg.filter && profile ? 'Chưa nghe được chữ nào. Nếu vẫn vậy, thử tắt "Lọc giọng" trong Cài đặt (iPhone có thể không cho dùng mic 2 việc cùng lúc).' : 'Chưa nghe được chữ nào. Kiểm tra quyền Micro và Nhận dạng lời nói của Safari.', true); }, 8000);
 }
-function addUtt(text, manual) {
-  const now = performance.now();
+function addUtt(text, manual, tEnd) {
+  const now = tEnd || performance.now();
   let owner = true, score = null, mixed = false;
   if (!manual && cfg.filter && profile) {
     const w = scoreWindow(Math.max(lastFinalAt, now - 9000), now);
@@ -535,7 +556,7 @@ async function start() {
   edited = null; store.set('edited', null);
   if (utts.length && !$('keep').checked) utts = [];
   store.set('utts', utts);
-  running = true; document.body.dataset.mode = 'live'; status('');
+  running = true; diag.results = 0; diag.errors = []; document.body.dataset.mode = 'live'; status('');
   if (!SR) status('Trình duyệt này không có nhận dạng giọng nói. Anh gõ câu vào ô bên dưới.', true);
   else startRec();
   if (cfg.filter && profile) {
@@ -545,15 +566,21 @@ async function start() {
   renderLive();
 }
 function stop() {
-  running = false; try { rec && rec.stop(); } catch {}
+  running = false;
+  const done = new Promise(r => { endWait = r; setTimeout(() => { endWait = null; r(); }, 1500); });
+  try { rec && rec.stop(); } catch {}
   setTimeout(() => V.close(), 600);
   try { wake && wake.release(); } catch {} wake = null;
+  return done;
 }
-function finish() {
-  stop();
+async function finish() {
+  $('goTxt').textContent = 'Đang chốt…';
+  await stop(); flush();
   const r = P.parse(utts.filter(u => u.owner), lines(cfg.roster), lines(cfg.menu));
   edited = r.orders.map(o => ({ ...o })); store.set('edited', edited);
   document.body.dataset.mode = 'result'; renderResult();
+  $('rEmpty').hidden = utts.length > 0;
+  $('rEmpty').textContent = `App không nghe được câu nào (Safari gửi ${diag.results} lần, lỗi: ${diag.errors.join(', ') || 'không'}). Kiểm tra quyền Micro và Nhận dạng lời nói, hoặc thử tắt "Lọc giọng" trong Cài đặt.`;
 }
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'visible' && running) {
