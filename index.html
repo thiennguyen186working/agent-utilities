@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ffb000">
+<title>Gọi món bằng giọng</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fffaf0,#15110c);--ink:light-dark(#1d140b,#fbefdc);--mango:#ffb000;--mango-ink:#2a1a00;--berry:#e3344f;--mint:light-dark(#0f7a55,#5fd3a3);--line:light-dark(#ead9bd,#3a2e20);--card:light-dark(#fff,#211a12);--soft:light-dark(#6b5a45,#bba78c)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 14px;font-weight:600}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--berry);outline-offset:2px}
+input,textarea{font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px;width:100%}
+h1,h2{line-height:1.05;margin:0}
+main{max-width:640px;margin:0 auto;padding:0 16px 40px}
+small{display:block;color:var(--soft);font-size:13px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-mode="idle">
+
+<style>
+header{background:var(--mango);color:var(--mango-ink);padding:calc(14px + env(safe-area-inset-top)) 16px 0}
+header .top{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:12px}
+header h1{font-size:34px;font-weight:800;flex:1}
+#gear{background:transparent;border-color:#0003;color:var(--mango-ink)}
+.stage{max-width:640px;margin:0 auto;display:grid;place-items:center;padding:22px 0 30px;gap:12px}
+#go{width:min(62vw,230px);aspect-ratio:1;border-radius:50%;border:0;background:var(--mango-ink);color:#ffe3a3;font-size:26px;font-weight:800;box-shadow:0 0 0 10px #0000001a;position:relative}
+#go::after{content:"";position:absolute;inset:-10px;border-radius:50%;border:4px solid var(--berry);opacity:0}
+[data-mode=live] #go{background:var(--berry);color:#fff}
+[data-mode=live] #go::after{opacity:1;animation:pulse 1.6s ease-out infinite}
+@keyframes pulse{from{transform:scale(1);opacity:.9}to{transform:scale(1.18);opacity:0}}
+#goTxt{display:block}#go small{color:inherit;opacity:.75;font-weight:400}
+#meter{height:10px;width:min(70vw,260px);border-radius:6px;background:#0002;overflow:hidden;--l:0}
+#meter::before{content:"";display:block;height:100%;width:calc(var(--l)*100%);background:var(--mango-ink);transition:width .08s}
+#meter[data-who=me]::before{background:#0f7a55}#meter[data-who=other]::before{background:var(--berry)}
+.legend{font-size:13px;color:var(--mango-ink);opacity:.8}
+[data-mode=result] .stage,[data-mode=result] #live{display:none}
+</style>
+<header>
+  <div class="top"><h1>Gọi món</h1><button id="gear" aria-label="Cài đặt">Cài đặt</button></div>
+  <div class="stage">
+    <button id="go"><span id="goTxt">Bắt đầu</span><small id="liveCount">Chưa có món</small></button>
+    <div id="meter" aria-hidden="true"></div>
+    <div class="legend">Thanh xanh: giọng anh · đỏ: giọng khác</div>
+  </div>
+</header>
+
+<style>
+#status{margin:14px 0 0;font-size:15px}#status.warn{background:light-dark(#ffe9ec,#3a1820);border-left:4px solid var(--berry);padding:10px 12px;border-radius:8px}
+#hint{margin:14px 0 0;padding:12px;border-radius:10px;background:var(--card);border:1.5px solid var(--line)}
+#keepWrap{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:15px}#keepWrap input{width:22px;height:22px}
+.sec{margin-top:22px}.sec h2{font-size:20px;margin-bottom:8px}
+#liveOrders{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+#liveOrders li{display:flex;gap:10px;align-items:baseline;background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px}
+#liveOrders b{min-width:4.5em}#liveOrders span{flex:1}#liveOrders i{font-style:normal;background:var(--berry);color:#fff;border-radius:99px;width:22px;height:22px;display:grid;place-items:center;font-weight:800;font-size:13px}
+#interim{color:var(--soft);font-style:italic;min-height:1.5em;margin:6px 0}
+#log{list-style:none;padding:0;margin:0;display:grid;gap:4px;font-size:15px}
+#log li{padding:6px 10px;border-left:4px solid var(--mint)}#log li.other{border-color:var(--line);color:var(--soft);text-decoration:line-through}#log li.mix{border-color:var(--mango)}
+#type{display:flex;gap:8px;margin-top:10px}#type input{flex:1}
+</style>
+<main>
+<section id="live">
+  <p id="status" role="status"></p>
+  <p id="hint" hidden>Lần đầu: vào <b>Cài đặt › Đăng ký giọng</b> (15 giây) để app chỉ nghe giọng anh. Khi gọi, nói theo kiểu <b>“Tên + số + món”</b>, ví dụ “Bon một soda dâu”.</p>
+  <label id="keepWrap" hidden><input type="checkbox" id="keep"> Ghi tiếp vào lượt trước</label>
+  <div class="sec"><h2>Món đã nghe</h2><ul id="liveOrders"></ul></div>
+  <div class="sec"><h2>Câu nghe được</h2><p id="interim"></p><ul id="log"></ul>
+    <form id="type"><input id="typeTxt" placeholder="Hoặc gõ: Bo một soda xoài" autocomplete="off"><button>Thêm</button></form></div>
+</section>
+</main>
+
+<style>
+#result{display:none}[data-mode=result] #result{display:block}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}
+.kpis div{background:var(--mango);color:var(--mango-ink);border-radius:14px;padding:12px}
+.kpis b{display:block;font-size:40px;line-height:1;font-weight:800}.kpis span{font-size:14px}
+#rCall{font-size:19px;font-weight:600;margin:14px 0 8px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1}
+#rCopy{background:var(--mango-ink);color:#ffe3a3;border:0}
+#rCheck{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+#rCheck li{border:2px solid var(--berry);border-radius:12px;padding:10px 12px;background:var(--card)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.acts button{flex:1;min-width:30%}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}td.n{font-weight:800;font-size:18px;text-align:center}th{font-size:13px;color:var(--soft);font-weight:600}
+#rList{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+#rList li{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;grid-template-areas:'item item item' 'who qty del';gap:6px;align-items:center;padding:10px;background:var(--card);border:1.5px solid var(--line);border-radius:12px}
+#rList [data-f=item]{grid-area:item;font-weight:600}#rList [data-f=person]{grid-area:who}#rList .qty{grid-area:qty}#rList .del{grid-area:del}
+#rList input{padding:8px}.qty{display:flex;align-items:center;gap:2px}.qty button{width:36px;padding:0}.qty b{min-width:1.6em;text-align:center}
+.del{padding:0;color:var(--berry);font-size:22px}
+#rAdd{display:flex;gap:8px;margin-top:10px}#rAdd input{flex:1}
+details{margin-top:22px;border-top:1px solid var(--line);padding-top:10px}summary{font-weight:600;min-height:44px;display:flex;align-items:center;cursor:pointer}
+#rMiss{list-style:none;padding:0;margin:0;display:grid;gap:6px}#rMiss li{display:flex;gap:8px;align-items:center;justify-content:space-between}#rMiss span{flex:1}
+</style>
+<main id="result">
+  <div class="kpis"><div><b id="rTotal">0</b><span>món</span></div><div><b id="rPeople">0</b><span>người gọi</span></div><div><b id="rKinds">0</b><span>loại món</span></div></div>
+  <p id="rCall"></p>
+  <div class="row"><button id="rCopy">Chép</button><button id="back">Nghe tiếp</button><button id="again">Lượt mới</button></div>
+  <div class="sec" id="rCheckWrap"><h2>Cần anh xác nhận</h2><ul id="rCheck"></ul></div>
+  <div class="sec"><h2>Theo món</h2><table><thead><tr><th>Món</th><th>SL</th><th>Ai gọi</th></tr></thead><tbody id="rItems"></tbody></table></div>
+  <div class="sec"><h2>Sửa từng phần</h2><ul id="rList"></ul>
+    <form id="rAdd"><input id="rAddTxt" placeholder="Thêm: Chan một soda dâu" autocomplete="off"><button>Thêm</button></form></div>
+  <details><summary>Có thể bỏ sót (<span id="rMissN">0</span>)</summary><small>Câu bị loại vì là giọng khác, chỉ nhắc món mà không rõ ai, hoặc không thấy món. Bấm “Thêm vào” nếu là món thật.</small><ul id="rMiss"></ul></details>
+  <datalist id="dlPeople"></datalist><datalist id="dlMenu"></datalist>
+</main>
+
+<style>
+dialog{overflow:auto;border:0;border-radius:18px;padding:0;width:min(560px,94vw);max-height:90vh;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:#000a}
+.dlg{padding:18px;display:grid;gap:16px}.dlg h2{font-size:24px}
+.dlg label{display:grid;gap:6px;font-weight:600}
+.enr{background:var(--mango);color:var(--mango-ink);border-radius:14px;padding:14px;display:grid;gap:10px}
+#sSay{font-size:20px;font-weight:800;margin:0;min-height:1.5em}.bar{height:8px;background:#0002;border-radius:4px;overflow:hidden}#sBar{height:100%;width:0;background:var(--mango-ink)}
+#sEnroll{background:var(--mango-ink);color:#ffe3a3;border:0}
+.sw{display:flex!important;grid-template-columns:none;align-items:center;gap:10px}.sw input{width:24px;height:24px}
+input[type=range]{padding:0;accent-color:var(--berry)}
+</style>
+<dialog id="settings">
+  <div class="dlg">
+    <div class="row" style="align-items:center"><h2 style="flex:1">Cài đặt</h2><button id="sClose" style="flex:none">Xong</button></div>
+    <div class="enr">
+      <b>Đăng ký giọng của anh</b>
+      <small style="color:inherit">Ngồi chỗ yên tĩnh, im 2 giây rồi đọc to các câu hiện ra trong 15 giây. <span id="sProf"></span></small>
+      <p id="sSay"></p><div class="bar"><div id="sBar"></div></div>
+      <button id="sEnroll">Đăng ký giọng</button>
+    </div>
+    <label class="sw"><input type="checkbox" id="sFilter"> Lọc giọng: chỉ ghi câu của anh</label>
+    <label>Độ khắt khe khi lọc: <span id="sThrV"></span>
+      <input type="range" id="sThr" min="0.35" max="0.8" step="0.05"><small>Bị bỏ sót câu của anh thì kéo xuống; lọt giọng người khác thì kéo lên.</small></label>
+    <label>Người trong bàn (mỗi dòng một người, tên gọi khác cách bằng |)
+      <textarea id="sRoster" rows="6"></textarea><small>Thêm tên mọi người một lần, app nhớ trên máy này. App dùng nó để sửa tên nghe nhầm, ví dụ “Bố” thành Ba.</small></label>
+    <label>Menu (mỗi dòng một món)
+      <textarea id="sMenu" rows="6"></textarea><small>Món trong menu được nhận cả khi nghe hơi sai. Món ngoài menu vẫn ghi được nếu anh nói kèm số lượng.</small></label>
+  </div>
+</dialog>
+
+<script>// ===== Bộ tách món (chạy trên máy, không cần mạng) =====
+// Vào: danh sách câu [{text, t}] + roster (người) + menu (món)
+// Ra: { orders:[{id,person,item,qty,flags[],src}], ignored:[text], notes:[] }
+const P = (() => {
+  const strip = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
+  const low = s => s.normalize('NFC').toLowerCase();
+  function lev(a, b) {
+    const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+    let prev = Array.from({ length: n + 1 }, (_, j) => j), cur = new Array(n + 1);
+    for (let i = 1; i <= m; i++) {
+      cur[0] = i;
+      for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      [prev, cur] = [cur, prev];
+    }
+    return prev[n];
+  }
+  const sim = (a, b) => 1 - lev(a, b) / Math.max(a.length, b.length, 1);
+
+  const NUM = { 'một': 1, 'mốt': 1, 'hai': 2, 'ba': 3, 'bốn': 4, 'tư': 4, 'năm': 5, 'lăm': 5, 'sáu': 6, 'bảy': 7, 'bẩy': 7, 'tám': 8, 'chín': 9, 'mười': 10 };
+  const UNIT = new Set(['ly', 'cốc', 'chai', 'lon', 'phần', 'tô', 'dĩa', 'đĩa', 'cái', 'suất', 'bát', 'chén', 'cây', 'que', 'hộp']);
+  const VERB = new Set(['uống', 'ăn', 'gọi', 'lấy', 'muốn', 'cho', 'dùng', 'thì']);
+  const FILL = new Set(['nha', 'nhé', 'nhe', 'nghen', 'đi', 'rồi', 'ạ', 'à', 'hả', 'hen', 'luôn', 'với', 'và', 'thêm', 'nữa', 'em', 'anh', 'chị', 'cho', 'lấy', 'uống', 'ăn', 'gọi', 'dạ', 'vâng', 'ừ', 'ok', 'oke', 'được', 'là', 'của', 'cái', 'thôi']);
+  // \b không hiểu chữ có dấu, nên tự ghép ranh giới từ
+  const W = (list, end) => new RegExp('(?:^|\\s)(?:' + list + ')' + (end ? '\\s*\\??$' : '(?=\\s|$)'));
+  const Qw = W('gì|sao|mấy'), Qend = W('hả|không|hông|ko|chưa|nào|hen|chi', true);
+  const Q = { test: r => Qw.test(r) || Qend.test(r) };
+  const REMOVE = W('hủy|huỷ|bỏ|không lấy|thôi không|khỏi|không uống|không ăn');
+  const CHANGE = W('đổi|thay|chuyển');
+  const ADD = W('thêm|nữa');
+
+  function prep(roster, menu) {
+    const people = [];
+    roster.forEach(line => {
+      const names = line.split('|').map(s => s.trim()).filter(Boolean);
+      if (!names.length) return;
+      names.forEach(n => people.push({ key: low(n), canon: names[0] }));
+    });
+    const items = menu.map(s => s.trim()).filter(Boolean).map(s => ({ name: s, toks: low(s).split(/\s+/) }));
+    return { people, items };
+  }
+
+  function tokenize(text) {
+    return low(text).replace(/[“”"()]/g, ' ').replace(/([.,!?;:])/g, ' $1 ').split(/\s+/).filter(Boolean);
+  }
+  // Tách mệnh đề theo dấu câu và chữ "rồi" đứng đầu
+  function clauses(text) {
+    const out = []; let cur = [];
+    for (const t of tokenize(text)) {
+      if (/^[.,!?;:]$/.test(t)) { if (cur.length) out.push({ toks: cur, q: t === '?' }); cur = []; continue; }
+      if (t === 'rồi' && cur.length === 0) continue;
+      cur.push(t);
+    }
+    if (cur.length) out.push({ toks: cur, q: false });
+    return out;
+  }
+
+  function findItems(toks, items) {
+    const found = []; const used = new Array(toks.length).fill(false);
+    const cands = [];
+    for (const it of items) {
+      const L = it.toks.length, target = it.toks.join(' ');
+      for (let w = Math.max(1, L - 1); w <= L + 1; w++) {
+        for (let i = 0; i + w <= toks.length; i++) {
+          const span = toks.slice(i, i + w).join(' ');
+          const s = Math.max(sim(span, target), sim(strip(span), strip(target)) * 0.85);
+          if (s >= 0.78) cands.push({ i, w, it, s });
+        }
+      }
+    }
+    cands.sort((a, b) => b.s - a.s || b.w - a.w);
+    for (const c of cands) {
+      let free = true; for (let k = c.i; k < c.i + c.w; k++) if (used[k]) free = false;
+      if (!free) continue;
+      for (let k = c.i; k < c.i + c.w; k++) used[k] = true;
+      found.push({ i: c.i, w: c.w, name: c.it.name, exact: c.s >= 0.999, s: c.s });
+    }
+    return { found: found.sort((a, b) => a.i - b.i), used };
+  }
+
+  function numAt(tok) {
+    if (/^\d+$/.test(tok)) return +tok;
+    return NUM[tok] ?? null;
+  }
+
+  function parse(utts, roster, menu) {
+    const { people, items } = prep(roster, menu);
+    const pAt = tok => people.find(p => p.key === tok);
+    const pLoose = tok => people.find(p => strip(p.key) === strip(tok) && p.key !== tok);
+    let orders = [], ignored = [], ctx = null, fresh = false, named = false, seq = 0, lastKey = null;
+
+    const emit = (o) => {
+      const key = o.person + '|' + o.item;
+      // Lặp lại ngay sau đó (xác nhận) → giữ số lớn nhất, không cộng dồn
+      if (!o.add && lastKey === key) {
+        const prev = orders[orders.length - 1];
+        prev.qty = Math.max(prev.qty, o.qty); prev.src += ' / ' + o.src;
+        prev.flags = prev.flags.filter(f => o.flags.includes(f)); return;
+      }
+      orders.push({ id: ++seq, person: o.person, item: o.item, qty: o.qty, flags: o.flags, src: o.src, sugg: o.sugg || null });
+      lastKey = key;
+    };
+
+    for (const u of utts) {
+      for (const cl of clauses(u.text)) {
+        let gotAny = false;
+        const toks = cl.toks, raw = toks.join(' ');
+        const isQ = cl.q || Q.test(raw);
+        const { found, used } = findItems(toks, items);
+        // người
+        let person = null, personIdx = -1, unknown = null;
+        for (let i = 0; i < toks.length; i++) {
+          if (used[i]) continue;
+          const p = pAt(toks[i]);
+          if (p) {
+            // "ba" có thể là số 3: là người nếu theo sau là số / động từ / đứng cuối câu hỏi
+            if (toks[i] === 'ba' || NUM[toks[i]] != null) {
+              const nx = toks[i + 1];
+              const isPerson = nx == null || numAt(nx) != null || VERB.has(nx) || isQ || (i === 0 && found.length === 0);
+              if (!isPerson) continue;
+            }
+            person = p.canon; personIdx = i; break;
+          }
+        }
+        if (!person) {
+          // tên lạ đứng ngay trước số lượng ở đầu mệnh đề: "Bơ một soda..."
+          for (let i = 0; i + 1 < toks.length && i < 2; i++) {
+            if (used[i] || FILL.has(toks[i]) || numAt(toks[i]) != null || UNIT.has(toks[i])) continue;
+            if (numAt(toks[i + 1]) != null && /^\p{L}+$/u.test(toks[i])) {
+              const lp = pLoose(toks[i]);
+              unknown = { name: toks[i][0].toUpperCase() + toks[i].slice(1), sugg: lp ? lp.canon : null, idx: i };
+              break;
+            }
+          }
+        }
+        if (isQ) { // câu hỏi: chỉ đổi ngữ cảnh người, không ghi món
+          if (person) { ctx = person; fresh = true; } else if (unknown) { ctx = unknown.name; fresh = true; }
+          continue;
+        }
+        // mệnh đề chỉ có tên ("Bon, một soda dâu") → mệnh đề sau thuộc người này
+        if (person && toks.length === 1) { ctx = person; fresh = true; named = true; continue; }
+        const hasNum = toks.some((t, i) => i !== personIdx && numAt(t) != null);
+        // món trơn (không tên, không số) = thường là anh nhắc lại câu người khác nói;
+        // chỉ tính khi vừa hỏi người đó và họ chưa có món, còn lại để vào "có thể bỏ sót"
+        if (!person && !unknown && !hasNum && found.length && !(ctx && fresh)) {
+          ignored.push({ text: raw, kind: 'echo' }); continue;
+        }
+        const who = person || (unknown && unknown.name) || ctx;
+        const whoFlags = [];
+        if (!person && unknown) whoFlags.push(unknown.sugg ? 'tên lạ' : 'tên ngoài danh sách');
+        if (!person && !unknown && ctx && !named && !fresh) whoFlags.push('đoán người');
+        named = false; fresh = false;
+        if (!who) whoFlags.push('chưa rõ ai');
+        if (person) ctx = person; else if (unknown) ctx = unknown.name;
+
+        const isRemove = REMOVE.test(raw), isChange = CHANGE.test(raw), isAdd = ADD.test(raw);
+        // xóa
+        if (isRemove && who) {
+          const tgt = found[0];
+          for (let k = orders.length - 1; k >= 0; k--) {
+            if (orders[k].person === who && (!tgt || orders[k].item === tgt.name)) { orders.splice(k, 1); break; }
+          }
+          lastKey = null; gotAny = true; continue;
+        }
+        if (isChange && who && found.length) {
+          const tgt = found[found.length - 1];
+          const prev = [...orders].reverse().find(o => o.person === who);
+          if (prev) { prev.item = tgt.name; prev.src += ' / ' + raw; prev.flags = prev.flags.filter(f => f !== 'ngoài menu'); prev.flags.push('đã đổi'); lastKey = null; gotAny = true; continue; }
+        }
+        // món theo menu
+        if (found.length) {
+          for (const f of found) {
+            let qty = 1, qk = f.i - 1;
+            while (qk >= 0 && (UNIT.has(toks[qk]))) qk--;
+            if (qk >= 0 && qk !== personIdx && numAt(toks[qk]) != null) qty = numAt(toks[qk]);
+            else if (qk === personIdx && toks[qk] === 'ba' && !person) qty = 3;
+            const flags = [...whoFlags]; if (!f.exact) flags.push('nghe gần đúng');
+            if (qk >= 0 && toks[qk] === 'ba' && qty === 3 && pAt('ba')) flags.push('“ba” là 3 ly hay Ba gọi?');
+            emit({ person: who || '?', item: f.name, qty, flags, src: raw, add: isAdd, sugg: unknown && unknown.sugg });
+            gotAny = true;
+          }
+          continue;
+        }
+        // món ngoài menu: phải có số lượng rõ ràng
+        for (let i = 0; i < toks.length; i++) {
+          const n = numAt(toks[i]);
+          if (n == null || i === personIdx || (unknown && i === unknown.idx)) continue;
+          if (toks[i] === 'ba' && i === 0 && who == null) continue;
+          let j = i + 1; while (j < toks.length && UNIT.has(toks[j])) j++;
+          const words = [];
+          while (j < toks.length && words.length < 5 && numAt(toks[j]) == null && !pAt(toks[j])) { words.push(toks[j]); j++; }
+          while (words.length && FILL.has(words[words.length - 1])) words.pop();
+          while (words.length && FILL.has(words[0])) words.shift();
+          if (words.length && words.length <= 4) {
+            const nm = words.join(' ');
+            emit({ person: who || '?', item: nm[0].toUpperCase() + nm.slice(1), qty: n, flags: [...whoFlags, 'ngoài menu'], src: raw, add: isAdd, sugg: unknown && unknown.sugg });
+            gotAny = true; i = j - 1;
+          }
+        }
+        if (!gotAny && toks.length > 2) ignored.push({ text: raw, kind: 'chat' });
+      }
+    }
+    return { orders, ignored };
+  }
+
+  function summary(orders) {
+    const byItem = new Map(), byPerson = new Map();
+    for (const o of orders) {
+      const a = byItem.get(o.item) || { item: o.item, qty: 0, who: [] };
+      a.qty += o.qty; a.who.push(o.qty > 1 ? `${o.person} (${o.qty})` : o.person); byItem.set(o.item, a);
+      const b = byPerson.get(o.person) || []; b.push(o); byPerson.set(o.person, b);
+    }
+    const items = [...byItem.values()].sort((a, b) => b.qty - a.qty || a.item.localeCompare(b.item, 'vi'));
+    const total = orders.reduce((s, o) => s + o.qty, 0);
+    const people = [...byPerson.keys()].filter(p => p !== '?');
+    const callout = items.map(i => `${i.qty} ${i.item}`).join(', ') + (items.length ? `. Tổng ${total} món.` : '');
+    return { items, byPerson, total, nPeople: people.length, nKinds: items.length, callout };
+  }
+
+  return { parse, summary, strip, sim };
+})();
+if (typeof module !== 'undefined') module.exports = P;
+</script>
+<script>{
+// ===== Trạng thái + lưu trữ =====
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('goimon.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('goimon.' + k, JSON.stringify(v)); } catch {} }
+};
+const DEF_ROSTER = 'Toni\nMá|Mẹ\nBa|Bố';
+const DEF_MENU = 'Soda xoài\nSoda dâu\nSoda đào\nSoda chanh dây\nTrà nóng';
+let cfg = Object.assign({ roster: DEF_ROSTER, menu: DEF_MENU, thr: 0.55, filter: true }, store.get('cfg', {}));
+let profile = store.get('profile', null);
+let utts = store.get('utts', []);       // {text, t, owner:true|false|null, score, mixed}
+let edited = store.get('edited', null);  // danh sách món sau khi bấm Kết thúc (đã sửa tay)
+let running = false;
+const lines = s => s.split('\n').map(x => x.trim()).filter(Boolean);
+
+// ===== Đặc trưng giọng: cao độ + âm sắc + độ lớn =====
+const V = (() => {
+  let ctx, an, src, stream, timer, td, fd, frames = [], noise = -70;
+  const NB = 20, NC = 12;
+  let melIdx = null;
+  function buildMel(sr, n) {
+    const mel = f => 2595 * Math.log10(1 + f / 700), inv = m => 700 * (10 ** (m / 2595) - 1);
+    const lo = mel(120), hi = mel(5000), pts = [];
+    for (let i = 0; i < NB + 2; i++) pts.push(Math.round(inv(lo + (hi - lo) * i / (NB + 1)) / (sr / 2) * n));
+    return pts;
+  }
+  function pitch(buf, sr) {
+    let best = 0, bl = -1; const n = buf.length;
+    let e0 = 0; for (let i = 0; i < n; i++) e0 += buf[i] * buf[i];
+    if (e0 < 1e-6) return 0;
+    for (let lag = Math.floor(sr / 450); lag <= Math.floor(sr / 70); lag++) {
+      let c = 0; for (let i = 0; i + lag < n; i++) c += buf[i] * buf[i + lag];
+      c /= e0; if (c > best) { best = c; bl = lag; }
+    }
+    return best > 0.45 ? sr / bl : 0;
+  }
+  function frame() {
+    an.getFloatTimeDomainData(td); an.getFloatFrequencyData(fd);
+    let s = 0; for (let i = 0; i < td.length; i++) s += td[i] * td[i];
+    const db = 10 * Math.log10(s / td.length + 1e-12);
+    const f0 = db > noise + 8 ? pitch(td, ctx.sampleRate) : 0;
+    const b = [];
+    for (let k = 1; k <= NB; k++) {
+      let e = 0, c = 0;
+      for (let i = melIdx[k - 1]; i <= melIdx[k + 1]; i++) { e += 10 ** (fd[i] / 10); c++; }
+      b.push(10 * Math.log10(e / Math.max(c, 1) + 1e-12));
+    }
+    const mean = b.reduce((x, y) => x + y, 0) / NB;
+    const cc = [];
+    for (let j = 1; j <= NC; j++) { let v = 0; for (let k = 0; k < NB; k++) v += (b[k] - mean) * Math.cos(Math.PI * j * (k + 0.5) / NB); cc.push(v / NB); }
+    const f = { t: performance.now(), db, f0, cc, voiced: f0 > 0 };
+    frames.push(f); if (frames.length > 3000) frames.splice(0, 1000);
+    V.onFrame && V.onFrame(f);
+  }
+  return {
+    frames: () => frames,
+    get noise() { return noise; }, set noise(v) { noise = v; },
+    async open() {
+      if (ctx) return true;
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      src = ctx.createMediaStreamSource(stream); an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0;
+      src.connect(an); td = new Float32Array(an.fftSize); fd = new Float32Array(an.frequencyBinCount);
+      melIdx = buildMel(ctx.sampleRate, an.frequencyBinCount);
+      timer = setInterval(frame, 40); return true;
+    },
+    close() { clearInterval(timer); try { stream.getTracks().forEach(t => t.stop()); ctx.close(); } catch {} ctx = null; frames = []; },
+    resume() { ctx && ctx.state === 'suspended' && ctx.resume(); }
+  };
+})();
+const med = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+function makeProfile(fr) {
+  const v = fr.filter(f => f.voiced);
+  if (v.length < 40) return null;
+  const NC = v[0].cc.length, mu = [], sd = [];
+  for (let j = 0; j < NC; j++) {
+    const xs = v.map(f => f.cc[j]), m = xs.reduce((a, b) => a + b, 0) / xs.length;
+    mu.push(m); sd.push(Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length) + 0.5);
+  }
+  return { f0: med(v.map(f => f.f0)), db: med(v.map(f => f.db)), mu, sd, n: v.length, at: Date.now() };
+}
+// điểm của một khối ~0.4s khung có tiếng
+function blockScore(bl) {
+  const f0 = med(bl.map(f => f.f0)), db = med(bl.map(f => f.db));
+  const semi = 12 * Math.log2(f0 / profile.f0);
+  const sp = Math.exp(-((semi / 4) ** 2));
+  let d = 0; const NC = profile.mu.length;
+  for (let j = 0; j < NC; j++) { const m = bl.reduce((a, f) => a + f.cc[j], 0) / bl.length; d += ((m - profile.mu[j]) / profile.sd[j]) ** 2; }
+  const st = Math.exp(-(d / NC) / 1.5);
+  const sl = Math.min(1, Math.max(0, (db - (profile.db - 14)) / 10));
+  return 0.45 * sp + 0.35 * st + 0.2 * sl;
+}
+function scoreWindow(t0, t1) {
+  const v = V.frames().filter(f => f.t >= t0 && f.t <= t1 && f.voiced);
+  if (v.length < 6) return { share: null, n: v.length };
+  const blocks = []; for (let i = 0; i < v.length; i += 10) { const b = v.slice(i, i + 10); if (b.length >= 5) blocks.push(blockScore(b)); }
+  if (!blocks.length) return { share: null, n: v.length };
+  const own = blocks.filter(s => s >= cfg.thr).length;
+  return { share: own / blocks.length, n: v.length, best: Math.max(...blocks) };
+}
+
+// ===== Nhận dạng giọng nói (Safari/Chrome) =====
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, lastFinalAt = 0, lastFinalTxt = '', wake = null;
+function startRec() {
+  if (!SR) return;
+  rec = new SR(); rec.lang = 'vi-VN'; rec.continuous = true; rec.interimResults = true;
+  lastFinalTxt = '';
+  rec.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i]; let txt = r[0].transcript.trim();
+      if (!r.isFinal) { interim += txt + ' '; continue; }
+      if (lastFinalTxt && txt.startsWith(lastFinalTxt)) txt = txt.slice(lastFinalTxt.length).trim(); // iOS hay lặp lại cả đoạn
+      lastFinalTxt = r[0].transcript.trim();
+      if (txt) addUtt(txt);
+    }
+    $('interim').textContent = interim;
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { status('Safari chưa cho dùng mic hoặc nhận dạng giọng nói. Vào Cài đặt > Safari > Micro.', true); stop(); }
+    else if (e.error === 'audio-capture' && cfg.filter) { status('Máy không cho vừa lọc giọng vừa nhận dạng. Tắt "Lọc giọng" trong Cài đặt rồi thử lại.', true); }
+    else if (e.error === 'network') status('Mất mạng: Safari cần mạng để nhận dạng tiếng Việt. Đang thử lại…', true);
+  };
+  rec.onend = () => { if (running) setTimeout(() => { if (running) try { rec.start(); lastFinalTxt = ''; } catch {} }, 250); };
+  try { rec.start(); } catch {}
+}
+function addUtt(text, manual) {
+  const now = performance.now();
+  let owner = true, score = null, mixed = false;
+  if (!manual && cfg.filter && profile) {
+    const w = scoreWindow(Math.max(lastFinalAt, now - 9000), now);
+    score = w.share;
+    if (w.share == null) owner = true, mixed = true;          // quá ngắn để chấm: giữ lại nhưng gắn cờ
+    else if (w.share >= 0.4) owner = true;
+    else if (w.share >= 0.2) owner = true, mixed = true;
+    else owner = false;
+  }
+  lastFinalAt = now;
+  utts.push({ text, t: Date.now(), owner, score, mixed, manual: !!manual });
+  store.set('utts', utts); renderLive();
+}
+
+// ===== Điều khiển =====
+function status(msg, warn) { const el = $('status'); el.textContent = msg || ''; el.className = warn ? 'warn' : ''; }
+async function start() {
+  if (running) return;
+  edited = null; store.set('edited', null);
+  if (utts.length && !$('keep').checked) utts = [];
+  store.set('utts', utts);
+  running = true; document.body.dataset.mode = 'live'; status('');
+  if (!SR) status('Trình duyệt này không có nhận dạng giọng nói. Anh gõ câu vào ô bên dưới.', true);
+  else startRec();
+  if (cfg.filter && profile) {
+    try { await V.open(); } catch { status('Không mở được mic để lọc giọng, app vẫn ghi nhưng không lọc.', true); }
+  } else if (cfg.filter && !profile) status('Chưa đăng ký giọng nên đang nghe mọi giọng. Vào Cài đặt > Đăng ký giọng.', true);
+  try { wake = await navigator.wakeLock?.request('screen'); } catch {}
+  renderLive();
+}
+function stop() {
+  running = false; try { rec && rec.stop(); } catch {}
+  setTimeout(() => V.close(), 600);
+  try { wake && wake.release(); } catch {} wake = null;
+}
+function finish() {
+  stop();
+  const r = P.parse(utts.filter(u => u.owner), lines(cfg.roster), lines(cfg.menu));
+  edited = r.orders.map(o => ({ ...o })); store.set('edited', edited);
+  document.body.dataset.mode = 'result'; renderResult();
+}
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && running) {
+    V.resume(); try { wake = await navigator.wakeLock?.request('screen'); } catch {}
+  } else if (running) status('Màn hình đã tắt hoặc anh chuyển app: Safari ngừng nghe. Mở lại là app nghe tiếp.', true);
+});
+
+// ===== Màn đang nghe =====
+const FLAG_WARN = f => f !== 'đã đổi';
+function renderLive() {
+  const ok = utts.filter(u => u.owner);
+  const r = P.parse(ok, lines(cfg.roster), lines(cfg.menu));
+  const s = P.summary(r.orders);
+  $('keepWrap').hidden = running || !utts.length;
+  $('liveCount').textContent = s.total ? `${s.total} món · ${s.nPeople} người` : 'Chưa có món';
+  $('liveOrders').innerHTML = r.orders.map(o => `<li><b>${esc(o.person)}</b><span>${o.qty} ${esc(o.item)}</span>${o.flags.some(FLAG_WARN) ? '<i>?</i>' : ''}</li>`).join('');
+  $('log').innerHTML = utts.slice(-30).reverse().map(u => `<li class="${u.owner ? (u.mixed ? 'mix' : 'me') : 'other'}">${esc(u.text)}<small>${u.manual ? 'gõ tay' : u.owner ? (u.mixed ? 'lẫn giọng' : (u.score == null ? '' : 'giọng anh')) : 'giọng khác, bỏ qua'}</small></li>`).join('');
+}
+V.onFrame = f => {
+  if (!profile) return;
+  const fr = V.frames(), v = fr.slice(-12).filter(x => x.voiced);
+  const m = $('meter'); const lvl = Math.max(0, Math.min(1, (f.db - V.noise) / 40));
+  m.style.setProperty('--l', lvl);
+  m.dataset.who = v.length >= 5 ? (blockScore(v) >= cfg.thr ? 'me' : 'other') : '';
+};
+
+// ===== Màn kết quả =====
+function renderResult() {
+  const s = P.summary(edited);
+  $('rTotal').textContent = s.total; $('rPeople').textContent = s.nPeople; $('rKinds').textContent = s.nKinds;
+  $('rCall').textContent = s.callout || 'Chưa có món nào.';
+  const roster = [...new Set(lines(cfg.roster).map(l => l.split('|')[0].trim()))];
+  const pending = edited.filter(o => o.flags.some(FLAG_WARN));
+  $('rCheckWrap').hidden = !pending.length;
+  $('rCheck').innerHTML = pending.map(o => `<li data-id="${o.id}"><div><b>${esc(o.person)}</b> · ${o.qty} ${esc(o.item)}<small>${o.flags.filter(FLAG_WARN).map(esc).join(' · ')} — “${esc(o.src)}”</small></div>
+    <div class="acts">${o.sugg ? `<button data-a="as" data-v="${esc(o.sugg)}">Là ${esc(o.sugg)}</button>` : ''}<button data-a="ok">Đúng rồi</button><button data-a="edit">Sửa</button></div></li>`).join('');
+  $('rItems').innerHTML = s.items.map(i => `<tr><td>${esc(i.item)}</td><td class="n">${i.qty}</td><td>${esc(i.who.join(', '))}</td></tr>`).join('');
+  $('rList').innerHTML = edited.map(o => `<li data-id="${o.id}">
+      <input aria-label="Ai gọi" list="dlPeople" value="${esc(o.person)}" data-f="person">
+      <div class="qty"><button data-a="dec" aria-label="Bớt">−</button><b>${o.qty}</b><button data-a="inc" aria-label="Thêm">+</button></div>
+      <input aria-label="Món" list="dlMenu" value="${esc(o.item)}" data-f="item">
+      <button data-a="del" class="del" aria-label="Xóa">×</button></li>`).join('');
+  $('dlPeople').innerHTML = roster.map(p => `<option value="${esc(p)}">`).join('');
+  $('dlMenu').innerHTML = lines(cfg.menu).map(p => `<option value="${esc(p)}">`).join('');
+  const ign = P.parse(utts.filter(u => u.owner), lines(cfg.roster), lines(cfg.menu)).ignored;
+  const miss = [...utts.filter(u => !u.owner).map(u => ({ text: u.text, why: 'giọng khác' })),
+    ...ign.filter(x => x.kind === 'echo').map(x => ({ text: x.text, why: 'nhắc món, không rõ ai' })),
+    ...ign.filter(x => x.kind === 'chat').map(x => ({ text: x.text, why: 'không thấy món' }))];
+  $('rMissN').textContent = miss.length;
+  $('rMiss').innerHTML = miss.map((m, k) => `<li><span>${esc(m.text)}<small>${esc(m.why)}</small></span><button data-k="${k}">Thêm vào</button></li>`).join('');
+  $('rMiss').onclick = e => { const b = e.target.closest('button'); if (!b) return; addFromText(miss[+b.dataset.k].text); };
+}
+let nextId = 1e4;
+function addFromText(text) {
+  const r = P.parse([{ text }], lines(cfg.roster), lines(cfg.menu));
+  if (!r.orders.length) { edited.push({ id: ++nextId, person: '?', item: text, qty: 1, flags: ['thêm tay'], src: text }); }
+  else r.orders.forEach(o => edited.push({ ...o, id: ++nextId, flags: o.flags.concat('thêm tay') }));
+  store.set('edited', edited); renderResult();
+}
+function byId(el) { const li = el.closest('li[data-id]'); return li && edited.find(o => o.id === +li.dataset.id); }
+$('rList').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const o = byId(b); if (!o) return;
+  if (b.dataset.a === 'inc') o.qty++;
+  if (b.dataset.a === 'dec') o.qty = Math.max(1, o.qty - 1);
+  if (b.dataset.a === 'del') edited.splice(edited.indexOf(o), 1);
+  store.set('edited', edited); renderResult();
+});
+$('rList').addEventListener('change', e => {
+  const o = byId(e.target); if (!o) return;
+  o[e.target.dataset.f] = e.target.value.trim() || o[e.target.dataset.f];
+  o.flags = o.flags.filter(f => !FLAG_WARN(f) || f === 'thêm tay'); store.set('edited', edited); renderResult();
+});
+$('rCheck').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const o = byId(b); if (!o) return;
+  if (b.dataset.a === 'as') { o.person = b.dataset.v; o.flags = []; }
+  if (b.dataset.a === 'ok') o.flags = [];
+  if (b.dataset.a === 'edit') { const li = $('rList').querySelector(`li[data-id="${o.id}"] input`); li && (li.scrollIntoView({ block: 'center' }), li.focus()); return; }
+  store.set('edited', edited); renderResult();
+});
+$('rAdd').addEventListener('submit', e => { e.preventDefault(); const t = $('rAddTxt').value.trim(); if (t) { addFromText(t); $('rAddTxt').value = ''; } });
+$('rCopy').addEventListener('click', async () => {
+  const s = P.summary(edited);
+  const per = [...s.byPerson.entries()].map(([p, os]) => `- ${p}: ${os.map(o => `${o.qty} ${o.item}`).join(', ')}`).join('\n');
+  const txt = `GỌI MÓN\n${s.items.map(i => `${i.qty} ${i.item}`).join('\n')}\nTổng: ${s.total} món, ${s.nKinds} loại, ${s.nPeople} người gọi\n\nTheo người:\n${per}`;
+  try { await navigator.clipboard.writeText(txt); $('rCopy').textContent = 'Đã chép'; } catch { $('rCopy').textContent = 'Không chép được'; }
+  setTimeout(() => $('rCopy').textContent = 'Chép', 1600);
+});
+
+// ===== Cài đặt + đăng ký giọng =====
+function openSettings() {
+  $('sRoster').value = cfg.roster; $('sMenu').value = cfg.menu; $('sThr').value = cfg.thr; $('sFilter').checked = cfg.filter;
+  $('sThrV').textContent = Math.round(cfg.thr * 100);
+  $('sProf').textContent = profile ? `Đã đăng ký (${Math.round(profile.f0)} Hz, ${new Date(profile.at).toLocaleDateString('vi-VN')})` : 'Chưa đăng ký';
+  $('settings').showModal();
+}
+function saveSettings() {
+  cfg = { roster: $('sRoster').value, menu: $('sMenu').value, thr: +$('sThr').value, filter: $('sFilter').checked };
+  store.set('cfg', cfg); renderLive(); if (document.body.dataset.mode === 'result') renderResult();
+}
+$('sThr').addEventListener('input', () => $('sThrV').textContent = Math.round($('sThr').value * 100));
+$('settings').addEventListener('close', saveSettings);
+const SENT = ['Bo một soda xoài, Bon hai soda dâu.', 'Má một trà nóng, Thủy một soda đào nha.', 'Rồi, tổng cộng năm ly, cảm ơn em.'];
+async function enroll() {
+  const b = $('sEnroll'), say = $('sSay'), bar = $('sBar');
+  try { await V.open(); } catch { say.textContent = 'Không mở được mic. Mở trang bằng Safari qua https và cho phép micro.'; return; }
+  b.disabled = true; say.textContent = 'Im lặng 2 giây để đo tiếng ồn…';
+  const t0 = performance.now(); await new Promise(r => setTimeout(r, 2000));
+  V.noise = med(V.frames().filter(f => f.t >= t0).map(f => f.db));
+  const t1 = performance.now(); const dur = 15000;
+  let k = 0; say.textContent = SENT[0];
+  const iv = setInterval(() => {
+    const p = (performance.now() - t1) / dur; bar.style.width = Math.min(100, p * 100) + '%';
+    const kk = Math.min(SENT.length - 1, Math.floor(p * SENT.length)); if (kk !== k) { k = kk; say.textContent = SENT[k]; }
+  }, 100);
+  await new Promise(r => setTimeout(r, dur)); clearInterval(iv);
+  const pr = makeProfile(V.frames().filter(f => f.t >= t1));
+  V.close(); b.disabled = false; bar.style.width = '0';
+  if (!pr) { say.textContent = 'Chưa nghe đủ giọng. Đọc to, rõ hơn rồi thử lại.'; return; }
+  pr.noise = V.noise; profile = pr; store.set('profile', profile);
+  say.textContent = 'Xong. Giờ app nhận ra giọng anh.';
+  $('sProf').textContent = `Đã đăng ký (${Math.round(pr.f0)} Hz)`;
+}
+$('sEnroll').addEventListener('click', enroll);
+
+// ===== Nút chính =====
+$('go').addEventListener('click', () => running ? finish() : start());
+$('gear').addEventListener('click', openSettings);
+$('sClose').addEventListener('click', () => $('settings').close());
+$('again').addEventListener('click', () => { document.body.dataset.mode = 'idle'; utts = []; store.set('utts', utts); renderLive(); });
+$('back').addEventListener('click', () => { document.body.dataset.mode = 'idle'; renderLive(); });
+$('type').addEventListener('submit', e => { e.preventDefault(); const t = $('typeTxt').value.trim(); if (t) { addUtt(t, true); $('typeTxt').value = ''; } });
+const syncBtn = () => { $('goTxt').textContent = running ? 'Kết thúc' : 'Bắt đầu'; };
+new MutationObserver(syncBtn).observe(document.body, { attributes: true });
+
+// mở lại sau khi lỡ tải lại trang
+if (edited) { document.body.dataset.mode = 'result'; renderResult(); }
+else { if (utts.length) $('keepWrap').hidden = false; renderLive(); }
+if (!profile) $('hint').hidden = false;
+}
+</script>
+</body>
+</html>
